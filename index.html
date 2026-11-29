@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#58cc02">
+  <title>Band 8: daily IELTS mapping drills</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>8</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn" id="homeBtn" aria-label="Home">✕</button>
+    <div class="progress" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="stats">
+      <span title="Day streak">🔥 <b id="streak">0</b></span>
+      <span title="Total XP">⚡ <b id="xp">0</b></span>
+    </div>
+  </header>
+
+  <main id="app" aria-live="polite"></main>
+
+  <footer class="bottombar" id="bottombar">
+    <div class="feedback" id="feedback"></div>
+    <button class="primary" id="actionBtn" disabled>Check</button>
+  </footer>
+
+  <script src="drills.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
