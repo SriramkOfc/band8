@@ -20,7 +20,140 @@
     catch { return { ...blank }; }
   }
   let store = load();
-  const save = () => localStorage.setItem(KEY, JSON.stringify(store));
+  const save = () => { store.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(store)); };
+
+  // ---------- cloud sync (private GitHub Gist as the database) ----------
+  const SYNC = "band8.sync"; // { token, gistId, lastSync, pending }
+  const FILE = "band8-progress.json";
+  const syncCfg = () => { try { return JSON.parse(localStorage.getItem(SYNC) || "{}"); } catch { return {}; } };
+  const setSync = (patch) => localStorage.setItem(SYNC, JSON.stringify({ ...syncCfg(), ...patch }));
+  let syncState = "idle"; // idle | syncing | ok | error
+  let syncError = "";
+
+  async function ghApi(path, opts = {}) {
+    const res = await fetch(`https://api.github.com${path}`, {
+      ...opts,
+      headers: {
+        Authorization: `Bearer ${syncCfg().token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        ...(opts.body ? { "Content-Type": "application/json" } : {}),
+      },
+    });
+    if (!res.ok) throw new Error(res.status === 401 ? "Token rejected (expired or wrong)" : res.status === 404 ? "Gist not found, or the token lacks gist access" : `GitHub error ${res.status}`);
+    return res.json();
+  }
+
+  const histKey = (h) => h.ts || `${h.date}|${h.id}|${h.auto}`;
+  function merge(a, b) {
+    const hist = new Map();
+    [...(a.history || []), ...(b.history || [])].forEach((h) => hist.set(histKey(h), h));
+    const history = [...hist.values()].sort((x, y) => (x.ts || 0) - (y.ts || 0) || x.date.localeCompare(y.date));
+    const newer = (b.updatedAt || 0) > (a.updatedAt || 0) ? b : a;
+    // streak = consecutive practice days ending at the latest practice date
+    const days = [...new Set(history.map((h) => h.date))].sort();
+    const lastDate = days[days.length - 1] || null;
+    let streak = lastDate ? 1 : 0;
+    for (let i = days.length - 1; i > 0; i--) {
+      const prev = new Date(`${days[i]}T00:00:00`); prev.setDate(prev.getDate() - 1);
+      if (dateStr(prev) === days[i - 1]) streak++; else break;
+    }
+    return {
+      ...blank,
+      xp: Math.max(a.xp || 0, b.xp || 0),
+      done: Math.max(a.done || 0, b.done || 0, history.length),
+      streak,
+      lastDate,
+      history,
+      spellMiss: newer.spellMiss || {},
+      updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0),
+    };
+  }
+
+  async function pull() {
+    const g = await ghApi(`/gists/${syncCfg().gistId}`);
+    const f = g.files && g.files[FILE];
+    if (!f) throw new Error("Progress file missing from the gist");
+    const text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
+    store = merge(store, JSON.parse(text || "{}"));
+    localStorage.setItem(KEY, JSON.stringify(store));
+  }
+  async function push() {
+    await ghApi(`/gists/${syncCfg().gistId}`, { method: "PATCH", body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(store, null, 1) } } }) });
+  }
+
+  async function syncNow() {
+    if (!syncCfg().token || !syncCfg().gistId) return;
+    syncState = "syncing"; refreshSyncCard();
+    try {
+      await pull();
+      await push();
+      setSync({ lastSync: Date.now(), pending: false });
+      syncState = "ok";
+    } catch (e) {
+      setSync({ pending: true });
+      syncState = "error"; syncError = e.message || "Could not reach GitHub";
+    }
+    if (!session) home(); else refreshSyncCard();
+  }
+
+  async function connect(token) {
+    setSync({ token, gistId: null });
+    syncState = "syncing"; refreshSyncCard();
+    try {
+      let gistId = null;
+      for (let page = 1; page <= 5 && !gistId; page++) {
+        const list = await ghApi(`/gists?per_page=100&page=${page}`);
+        const hit = list.find((g) => g.files && g.files[FILE]);
+        if (hit) gistId = hit.id;
+        if (list.length < 100) break;
+      }
+      if (!gistId) {
+        const g = await ghApi("/gists", { method: "POST", body: JSON.stringify({
+          description: "Band 8 IELTS drill progress (synced by the Band 8 app)",
+          public: false,
+          files: { [FILE]: { content: JSON.stringify(store, null, 1) } },
+        }) });
+        gistId = g.id;
+      }
+      setSync({ gistId });
+      await syncNow();
+    } catch (e) {
+      localStorage.removeItem(SYNC);
+      syncState = "error"; syncError = e.message || "Could not connect";
+      if (!session) home();
+    }
+  }
+
+  function syncCardHtml() {
+    const c = syncCfg();
+    if (!c.token || !c.gistId) {
+      return `<span class="tag">☁️ Cloud sync</span>
+        <p class="sub" style="margin:6px 0 10px">Save progress to a private gist in your GitHub so it survives cleared browsers and follows you across devices.
+        <a href="https://github.com/settings/tokens/new?scopes=gist&description=Band%208%20sync" target="_blank" rel="noopener">Create a token with only the "gist" box ticked</a>, then paste it here once per device.</p>
+        <input id="tokenIn" type="password" autocomplete="off" placeholder="Paste GitHub token" class="token-in">
+        <div class="row" style="margin-top:10px"><button class="secondary" id="connectBtn">Connect</button></div>
+        ${syncState === "syncing" ? `<p class="sync-note">Connecting…</p>` : syncState === "error" ? `<p class="sync-note bad">${esc(syncError)}</p>` : ""}`;
+    }
+    const when = c.lastSync ? new Date(c.lastSync).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "not yet";
+    const status = syncState === "syncing" ? "Syncing…" : syncState === "error" ? `Not synced: ${esc(syncError)}` : c.pending ? "Changes waiting to sync" : `Synced ✓ (last: ${esc(when)})`;
+    return `<span class="tag">☁️ Cloud sync</span>
+      <p class="sync-note ${syncState === "error" ? "bad" : ""}">${status}</p>
+      <div class="row"><button class="secondary" id="syncBtn">Sync now</button><button class="secondary" id="disconnectBtn">Disconnect this device</button></div>`;
+  }
+  function refreshSyncCard() {
+    const card = $("syncCard");
+    if (!card) return;
+    card.innerHTML = syncCardHtml();
+    const cb = $("connectBtn");
+    if (cb) cb.onclick = () => { const t = $("tokenIn").value.trim(); if (t) connect(t); };
+    const sb = $("syncBtn");
+    if (sb) sb.onclick = syncNow;
+    const db = $("disconnectBtn");
+    if (db) db.onclick = () => {
+      if (confirm("Stop syncing on this device? Your progress stays in the gist and on this device.")) { localStorage.removeItem(SYNC); syncState = "idle"; refreshSyncCard(); }
+    };
+  }
 
   const dateStr = (d) => {
     const z = (n) => String(n).padStart(2, "0");
@@ -91,11 +224,17 @@
       </div>
       ${recent.length ? `<div class="home-card"><span class="tag">Recent</span><ul class="history">${recent.map((h) =>
         `<li><span>${esc(h.date)} · ${esc(TYPES[h.type].split(" (")[0])}</span><span>${h.auto} auto · ${esc(h.selfMap || "")}</span></li>`).join("")}</ul></div>` : ""}
+      <div class="home-card" id="syncCard"></div>
       <div class="row">
-        <button class="secondary" id="resetBtn" title="Clear all progress on this device">Reset progress</button>
+        <button class="secondary" id="resetBtn" title="Clear all progress">Reset progress</button>
       </div>`;
-    $("resetBtn").onclick = () => {
-      if (confirm("Clear your streak, XP and history on this device?")) { localStorage.removeItem(KEY); store = load(); home(); }
+    refreshSyncCard();
+    $("resetBtn").onclick = async () => {
+      const synced = syncCfg().token && syncCfg().gistId;
+      if (!confirm(`Clear your streak, XP and history${synced ? " here and in your cloud gist" : " on this device"}? This can't be undone.`)) return;
+      localStorage.removeItem(KEY); store = load(); save();
+      if (synced) { try { await push(); setSync({ lastSync: Date.now(), pending: false }); } catch { setSync({ pending: true }); } }
+      home();
     };
     setAction(doneToday() ? "Extra drill" : "Start", true, () => start(next));
   }
@@ -322,11 +461,15 @@
     store.xp += session.xp;
     store.done++;
     store.history.push({
-      date: today(), id: d.id, type: d.type,
+      ts: Date.now(), date: today(), id: d.id, type: d.type, xp: session.xp,
       auto: `${session.auto.got}/${session.auto.of}`,
+      typeOk: session.a.type.ok, parts: session.a.parts, ideas: session.a.ideas,
+      spellMissed: session.a.spell.missed,
+      position: session.a.position, map: session.a.map,
       selfPos: session.a.selfPos, selfMap: session.a.selfMap,
     });
     save();
+    if (syncCfg().token && syncCfg().gistId) { setSync({ pending: true }); syncNow(); }
     updateTop();
     setFeedback("good", `+${session.xp} XP`, firstToday ? `Streak: ${store.streak} day${store.streak === 1 ? "" : "s"} 🔥` : "Extra practice logged.");
     app.innerHTML = `<span class="tag">Drill complete</span><h1>${session.auto.got === session.auto.of ? "Perfect auto score! 🎉" : "Drill done ✓"}</h1>
@@ -373,4 +516,5 @@
   }
 
   home();
+  syncNow();
 })();

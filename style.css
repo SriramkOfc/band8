@@ -139,6 +139,15 @@ textarea[readonly] { background: #fff; }
 .primary:disabled { background: var(--line); color: #afafaf; box-shadow: 0 4px 0 #cfcfcf; cursor: default; }
 .bottombar.bad .primary { background: var(--red); box-shadow: 0 4px 0 var(--red-dark); }
 
+.token-in {
+  width: 100%; font: inherit; font-size: 15px; padding: 11px 14px;
+  border: 2px solid var(--line); border-radius: 12px; background: #f7f7f7;
+}
+.token-in:focus { outline: none; border-color: var(--blue); background: #fff; }
+.sync-note { margin: 8px 0 0; font-weight: 700; color: #3a7d00; }
+.sync-note.bad { color: var(--red-dark); }
+.home-card a { color: #1899d6; font-weight: 700; }
+
 .toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 700; z-index: 10; }
 
 @media (max-width: 520px) {

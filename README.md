@@ -13,7 +13,11 @@ A small Duolingo-style trainer for the planning half of IELTS Writing Task 2. On
 
 Steps 1 to 3 and 6 are checked automatically. For steps 4 and 5, **Copy for Claude** puts your answers on the clipboard to paste into a chat with Claude for a proper grade.
 
-Streak, XP and history are saved in your browser (localStorage), so progress stays on the device you use.
+## Where progress is stored
+
+Streak, XP, history (including your written positions and idea maps) and spelling misses are saved in the browser's localStorage.
+
+**Cloud sync (optional):** connect a GitHub token that has only the `gist` scope, and progress is also saved to a private (secret) gist named `band8-progress.json` in your GitHub account. The app finds or creates that gist, then merges and saves after every drill, so progress survives a cleared browser and follows you across devices. The token stays in that device's localStorage and is sent only to api.github.com. Disconnecting a device leaves the gist in place.
 
 ## Files
 
