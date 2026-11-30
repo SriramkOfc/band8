@@ -4,11 +4,12 @@ const Store=(()=>{
 const KEY='aieng.v1',SYNC='band8.sync',AIK='band8.ai',FILE='aieng-progress.json',PACKS='aieng-packs.json',ANCHOR='band8-progress.json';
 const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'{}')||{}}catch(e){return{}}};
 let data={version:1,events:[],gen:[]},memory=false,state='idle',error='',packs=[],packSrc=[],onchange=()=>{},running=null,timer=null;
-const raw=localStorage.getItem(KEY);
-if(raw){try{const o=JSON.parse(raw);if(Array.isArray(o.events))data={version:1,events:o.events,gen:o.gen||[]}}catch(e){localStorage.setItem(KEY+'.broken.'+Date.now(),raw)}}
 const ekey=e=>e.at+'|'+(e.id||e.hide||e.sid||'')+'|'+(e.fin?1:0);
 const union=(a,b)=>{const m=new Map();for(const e of[...(a.events||[]),...(b.events||[])])if(e&&typeof e.at==='number')m.set(ekey(e),e);const g=new Map();for(const i of[...(a.gen||[]),...(b.gen||[])])if(i&&i.id)g.set(i.id,i);
  return{version:1,events:[...m.values()].sort((x,y)=>x.at-y.at||(ekey(x)<ekey(y)?-1:1)),gen:[...g.values()].sort((x,y)=>(x.gen||'')<(y.gen||'')?-1:(x.gen||'')>(y.gen||'')?1:x.id<y.id?-1:1)}};
+let raw=null;try{raw=localStorage.getItem(KEY)}catch(e){memory=true;error='This browser is blocking storage, so progress cannot be saved here.'}
+try{const c=JSON.parse(localStorage.getItem('aieng.packs')||'{}');packs=Array.isArray(c.items)?c.items:[];packSrc=Array.isArray(c.sources)?c.sources:[]}catch(e){}
+if(raw){try{const o=JSON.parse(raw);if(Array.isArray(o.events))data=union(o,{})}catch(e){try{localStorage.setItem(KEY+'.broken.'+Date.now(),raw)}catch(x){}}}
 function keep(){/* another tab may have written since we loaded */
  const cur=read(KEY);if(Array.isArray(cur.events))data=union(cur,data);
  try{localStorage.setItem(KEY,JSON.stringify(data));memory=false}catch(e){memory=true;error='This browser is out of storage. Sync now so nothing is lost.'}}
@@ -21,7 +22,7 @@ const text=async f=>{if(!f.truncated)return f.content;const r=await fetch(f.raw_
 async function once(){
  const g=await api('/gists/'+cfg().gistId),f=g.files&&g.files[FILE];let remote={events:[],gen:[]};
  if(f){try{remote=JSON.parse(await text(f))}catch(e){throw new Error('The cloud copy could not be read, so it was left untouched')}if(!remote||!Array.isArray(remote.events))throw new Error('The cloud copy looks wrong, so it was left untouched')}
- const p=g.files&&g.files[PACKS];if(p){try{const v=JSON.parse(await text(p));packs=(v.packs||[]).flatMap(x=>x.items||[]);packSrc=(v.packs||[]).flatMap(x=>x.sources||[])}catch(e){}}
+ const p=g.files&&g.files[PACKS];if(p){try{const v=JSON.parse(await text(p));packs=(v.packs||[]).flatMap(x=>x.items||[]);packSrc=(v.packs||[]).flatMap(x=>x.sources||[]);localStorage.setItem('aieng.packs',JSON.stringify({items:packs,sources:packSrc}))}catch(e){}}
  data=union(remote,data);keep();
  const n=data.events.length;
  if(!f||n!==remote.events.length||data.gen.length!==(remote.gen||[]).length)await api('/gists/'+cfg().gistId,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:JSON.stringify(data)}}})});
@@ -48,6 +49,6 @@ async function ask(prompt){const m=ai().model||'gemini-2.5-flash',c=new AbortCon
  catch(e){throw e.name==='AbortError'?new Error('The AI took too long. Try again.'):e}finally{clearTimeout(t)}}
 addEventListener('storage',e=>{if(e.key===KEY){const c=read(KEY);if(Array.isArray(c.events)){data=union(c,data);onchange('data')}}});
 addEventListener('online',()=>sync());
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&localStorage.getItem('aieng.pending')){clearTimeout(timer);sync()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&Store.pending){clearTimeout(timer);sync()}});
 const restore=o=>{data=union(data,o);keep();soon()};
-return{add,addGen,restore,sync,connect,disconnect,linked,ask,ai,hasAI,setAI,union,keep,get events(){return data.events},get gen(){return data.gen},get packs(){return packs},get packSrc(){return packSrc},get state(){return state},get error(){return error},get memory(){return memory},get pending(){return !!localStorage.getItem('aieng.pending')},set onchange(f){onchange=f}}})();
+return{add,addGen,restore,sync,connect,disconnect,linked,ask,ai,hasAI,setAI,union,keep,get events(){return data.events},get gen(){return data.gen},get packs(){return packs},get packSrc(){return packSrc},get state(){return state},get error(){return error},get memory(){return memory},get pending(){try{return !!localStorage.getItem('aieng.pending')}catch(e){return true}},set onchange(f){onchange=f}}})();

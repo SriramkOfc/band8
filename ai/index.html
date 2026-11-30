@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://api.github.com https://gist.githubusercontent.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="theme-color" content="#58cc02">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://api.github.com https://gist.githubusercontent.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#ffffff">
   <title>AI Engineer Daily</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.8em' font-size='70'>AI</text></svg>">
-  <link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="ai.css">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap">
+  <link rel="stylesheet" href="../style.css?v=5"><link rel="stylesheet" href="ai.css?v=5">
 </head>
 <body>
   <header class="topbar">
-    <button class="icon-btn" id="homeBtn" aria-label="Home">✕</button>
+    <nav class="switcher" aria-label="Trainers"><a data-app="ielts" href="../"><i class="sw-i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-5L16 4.2a2 2 0 0 1 2.8 0l1 1a2 2 0 0 1 0 2.8L9 18.8 4 20z" fill="currentColor"/></svg></i><span class="sw-t">IELTS</span><span class="sw-n" aria-hidden="true"></span><span class="sw-d" aria-hidden="true"></span></a><a data-app="ai" href="./" aria-current="page"><i class="sw-i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2.5l2.1 6.4 6.4 2.1-6.4 2.1L11 19.5l-2.1-6.4L2.5 11l6.4-2.1L11 2.5z" fill="currentColor"/><path d="M18.5 15l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5z" fill="currentColor"/></svg></i><span class="sw-t">AI Engineer</span><span class="sw-n" aria-hidden="true"></span><span class="sw-d" aria-hidden="true"></span></a></nav>
+    <button class="icon-btn" id="homeBtn" aria-label="Leave">✕</button>
     <div class="progress" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
-    <div class="stats"><span title="Day streak">🔥 <b id="streak">0</b></span><span title="Total XP">⚡ <b id="xp">0</b></span><a class="switch" href="../">IELTS</a></div>
+    <div class="stats"><span class="streak-lesson" title="Day streak">🔥 <b id="streak">0</b></span><span title="Total XP">⚡ <b id="xp">0</b></span></div>
   </header>
   <main id="app"></main><div id="foot"></div><div id="toast" role="status"></div>
-  <script src="bank.js"></script><script src="engine.js"></script><script src="store.js"></script><script src="app.js"></script>
+  <script src="bank.js?v=5"></script><script src="engine.js?v=5"></script><script src="store.js?v=5"></script><script src="../switch.js?v=5"></script><script src="app.js?v=5"></script>
 </body>
 </html>

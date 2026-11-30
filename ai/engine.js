@@ -51,7 +51,7 @@ const took=(ses,it)=>{ses.used.add(it.id);ses.topics[it.t]=(ses.topics[it.t]||0)
 function streak(S,today){let d=S.days[today]?today:addDays(today,-1),n=0;while(S.days[d]){n++;d=addDays(d,-1)}return n}
 /* Rebuilds all progress from the saved events, oldest first. */
 function replay(events){const S=fresh(),n={};S.hidden={};
- for(const v of events){
+ for(const v of events){if(!v)continue;
   if(v.hide){S.hidden[v.hide]=1;continue}
   if(v.fin){S.lessons+=v.n>=4||v.mock?1:0;if(!v.mock)finish(S,Array(v.n).fill(v.avg));if(v.n>=4||v.mock)S.days[v.d]=Math.max(S.days[v.d]||0,v.n);continue}
   if(!TOPICS[v.t]||typeof v.s!=='number')continue;

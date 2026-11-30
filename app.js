@@ -29,12 +29,16 @@
   function load() {
     try {
       const s = Object.assign({}, blank, JSON.parse(localStorage.getItem(KEY) || "{}"));
-      s.history = (s.history || []).filter((h) => Array.isArray(h.items));
+      s.history = (Array.isArray(s.history) ? s.history : []).filter((h) => h && Array.isArray(h.items));
       return s;
-    } catch { return { ...blank, history: [] }; }
+    } catch {
+      try { const raw = localStorage.getItem(KEY); if (raw) localStorage.setItem(`${KEY}.broken.${Date.now()}`, raw); } catch {}
+      return { ...blank, history: [] };
+    }
   }
   let store = load();
-  const save = () => { store.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(store)); };
+  // another tab may have saved since we loaded
+  const save = () => { store = merge(load(), store); store.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(store)); };
 
   // ---------- dates ----------
   const dateStr = (d) => { const z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
@@ -46,7 +50,7 @@
   const doneToday = () => dailies().some((h) => h.date === today());
   const practiceDates = () => [...new Set(store.history.map((h) => h.date))].sort();
   function streak() {
-    const days = practiceDates();
+    const days = practiceDates().filter((d) => d <= today());
     if (!days.length) return 0;
     if (daysBetween(days[days.length - 1], today()) > 1) return 0;
     let s = 1;
@@ -244,7 +248,10 @@
     const { key, model } = aiCfg();
     const g = graderInput(item, text, extra);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || DEFAULT_MODEL)}:generateContent`;
+    const ctl = new AbortController(), lim = setTimeout(() => ctl.abort(), 120000);
+    try {
     const res = await fetch(url, {
+      signal: ctl.signal,
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
@@ -264,6 +271,8 @@
     const t = cand && cand.content && (cand.content.parts || []).map((p) => p.text || "").join("");
     if (!t) throw new Error("The AI returned nothing. Try again.");
     return JSON.parse(t.replace(/^```(json)?\s*|\s*```$/g, ""));
+    } catch (e) { throw e.name === "AbortError" ? new Error("The AI took too long. Your writing is still here: try again.") : e; }
+    finally { clearTimeout(lim); }
   }
 
   function claudePrompt(item, text, extra) {
@@ -291,7 +300,7 @@
   }
   function merge(a, b) {
     const hist = new Map();
-    [...(a.history || []), ...(b.history || [])].filter((h) => Array.isArray(h.items)).forEach((h) => hist.set(h.ts, h));
+    [...(a.history || []), ...(b.history || [])].filter((h) => h && Array.isArray(h.items)).forEach((h) => hist.set(h.ts, h));
     const history = [...hist.values()].sort((x, y) => x.ts - y.ts);
     return { ...blank, history, xp: history.reduce((n, h) => n + (h.xp || 0), 0), updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0) };
   }
@@ -302,7 +311,7 @@
     const text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
     let remote = {};
     try { remote = JSON.parse(text || "{}"); } catch {}
-    store = merge(store, remote);
+    store = merge(merge(load(), store), remote);
     localStorage.setItem(KEY, JSON.stringify(store));
   }
   async function push() {
@@ -351,10 +360,10 @@
     fb.innerHTML = text ? `${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ""}` : "";
   }
   let action = null;
-  function setAction(label, enabled, fn) { btn.textContent = label; btn.disabled = !enabled; action = fn; }
+  function setAction(label, enabled, fn) { if (btn.textContent !== label) Shared.screen(); btn.textContent = label; btn.disabled = !enabled; action = fn; }
   btn.addEventListener("click", () => { if (!btn.disabled && action) action(); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !["TEXTAREA", "INPUT"].includes(e.target.tagName) && !btn.disabled && action) { e.preventDefault(); action(); }
+    if (e.key === "Enter" && !["TEXTAREA", "INPUT"].includes(e.target.tagName) && !e.repeat && Shared.settled() && !e.target.closest("a, summary, button:not(#actionBtn):not(.opt.selected)") && !btn.disabled && action) { e.preventDefault(); action(); }
   });
   function toast(msg) {
     const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
@@ -363,8 +372,9 @@
 
   // ---------- home ----------
   let session = null;
-  function home() {
+  function home(opts) {
     session = null;
+    Shared.exit(); Shared.lesson(false);
     stopTimer();
     setProgress(0); updateTop(); setFeedback(null, "");
     const pos = position();
@@ -380,9 +390,9 @@
     const shown = SKILLS.filter((s) => st[s].n);
 
     app.innerHTML = `
-      <span class="tag">${esc(STAGE_NAME[pos.stage])}</span>
+      <section class="hero"><span class="tag">${esc(STAGE_NAME[pos.stage])}</span>
       <h1>${done ? "Done for today ✓" : pos.mode === "review" && pos.stage < 3 ? "Review day" : `Day ${pos.day}`}</h1>
-      <p class="sub">${done ? "Come back tomorrow. Extra practice targets your weakest skills and doesn't move your day forward." : plan}</p>
+      <p class="sub">${done ? "Come back tomorrow. Extra practice targets your weakest skills and doesn't move your day forward." : plan}</p></section>
       ${pos.warned ? `<p class="sync-note bad">You moved up without hitting every target, so review questions for weak skills will keep appearing.</p>` : ""}
       <div class="big-stat">
         <div><b>🔥 ${streak()}</b>day streak</div>
@@ -409,13 +419,18 @@
     $("resetBtn").onclick = async () => {
       const synced = syncCfg().token && syncCfg().gistId;
       if (!confirm(`Clear all progress${synced ? " here and in your cloud gist" : " on this device"}? This can't be undone.`)) return;
-      localStorage.removeItem(KEY); store = load(); save();
+      localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); store = load(); save();
       if (synced) { try { await push(); setSync({ lastSync: Date.now(), pending: false }); } catch { setSync({ pending: true }); } }
       home();
     };
     setAction(done ? "Extra practice" : "Start", true, () => start(done));
+    Shared.paint();
+    if (opts && opts.focus) Shared.focusHeading();
   }
-  $("homeBtn").onclick = () => { if (!session || confirm("Leave this session? Answers so far won't be saved.")) home(); };
+  const mayLeave = () => !session || session.finished || confirm("Leave this session? Answers so far won't be saved.");
+  $("homeBtn").onclick = () => { if (mayLeave()) home({ focus: true }); };
+  addEventListener("shared:return", () => { if (session && session.finished) session = null;
+    if (!session) { store = merge(store, load()); home(); } });
 
   function aiCardHtml() {
     const c = aiCfg();
@@ -470,6 +485,9 @@
     }
   }
 
+  const DRAFT = "band8.draft";
+  const readDraft = () => { try { return JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch { return null; } };
+
   // ---------- session ----------
   function start(extra) {
     let { pos, list } = buildSession();
@@ -482,6 +500,8 @@
     }
     if (!list.length) { toast("Nothing to practise yet."); return; }
     session = { pos, mode, list, i: 0, results: [], xp: 0 };
+    Shared.lesson(true);
+    Shared.enter(() => { if (!mayLeave()) return false; home({ focus: true }); }, true);
     render();
   }
 
@@ -497,6 +517,7 @@
       <h2>${esc(item.stem)}</h2>
       ${item.passage ? `<div class="passage">${esc(item.passage)}</div>` : ""}`;
     ({ mcq: renderChoice, multi: renderChoice, order: renderOrder, free: renderFree })[item.kind](item, head);
+    if (item.kind !== "free") Shared.focusHeading();
   }
 
   function finishItem(result, xp) { session.results.push(result); session.xp += xp; }
@@ -579,7 +600,7 @@
       <textarea id="txt" rows="${essay ? 18 : ref === "plan" ? 9 : 3}" placeholder="Write here…"></textarea>
       <div id="out"></div>`;
     const ta = $("txt");
-    const t0 = Date.now();
+    let t0 = Date.now();
     if (essay) {
       const lim = (r0.minutes || 40) * 60;
       timer = setInterval(() => {
@@ -592,22 +613,40 @@
     let attempt = 1, firstText = "", firstAI = null;
     const minLen = essay ? 200 : 15;
     const label = () => (hasAI() ? (attempt === 1 ? "Get feedback" : "Check again") : "Grade");
-    ta.oninput = () => { if (essay) $("wc").textContent = `${words(ta.value)} words`; setAction(label(), ta.value.trim().length >= minLen, grade); };
+    ta.oninput = () => { keepDraft();  if (essay) $("wc").textContent = `${words(ta.value)} words`; setAction(label(), ta.value.trim().length >= minLen, grade); };
+    function keepDraft(next) {
+      try { localStorage.setItem(DRAFT, JSON.stringify({ id: item.id, date: today(), text: next ? "" : ta.value, secs: Math.round((Date.now() - t0) / 1000), attempt: next ? 2 : attempt, firstText, firstAI })); } catch {}
+    }
+    // Autosave the writing, so an accidental exit does not cost an essay.
+    const kept = readDraft();
+    if (kept && kept.id === item.id && kept.date === today()) {
+      ta.value = kept.text || "";
+      if (kept.secs > 0) t0 -= kept.secs * 1000;
+      if (kept.attempt === 2 && kept.firstAI && ref === "freeWrite") {
+        attempt = 2; firstText = kept.firstText; firstAI = kept.firstAI;
+        $("out").innerHTML = `<div class="model fixbox"><b>Rewrite: apply this fix</b>${esc(firstAI.fix || "")}</div>`;
+      }
+      if (essay) $("wc").textContent = `${words(ta.value)} words`;
+    }
     ta.focus();
-    setAction(label(), false);
+    setAction(label(), ta.value.trim().length >= minLen, grade);
 
     async function grade() {
       const text = ta.value.trim();
       const extra = { words: words(text), minutes: Math.max(1, Math.round((Date.now() - t0) / 60000)) };
+      keepDraft();
       ta.readOnly = true;
       if (!hasAI()) { stopTimer(); return manual(text, extra); }
       setAction("Grading…", false);
       $("out").insertAdjacentHTML("afterbegin", `<p class="sub" id="wait">The examiner is reading${essay ? " (up to a minute)" : ""}…</p>`);
+      const me = session;
       try {
         const r = await askAI(item, text, extra);
+        if (session !== me || !ta.isConnected) return;
         stopTimer();
         show(text, r, extra);
       } catch (e) {
+        if (session !== me || !ta.isConnected) return;
         const w = $("wait"); if (w) w.remove();
         $("out").innerHTML = `<p class="sync-note bad">${esc(e.message)}</p>`;
         ta.readOnly = false;
@@ -642,7 +681,7 @@
       if (ref === "freeWrite" && r0.band8 && (ok || attempt > 1)) html += `<details><summary>The examiner's model</summary><p>${esc(r0.band8)}</p></details>`;
       $("out").innerHTML = html;
 
-      if (attempt === 1) { firstText = text; firstAI = r; }
+      if (attempt === 1) { firstText = text; firstAI = r; if (!ok && ref === "freeWrite") keepDraft(true); }
       const firstOk = verdictOf(firstAI);
       const record = () => finishItem({
         id: item.id, skill: item.skill, kind: "free", ok: firstOk, text: firstText, ai: firstAI,
@@ -679,7 +718,8 @@
         $("out").querySelectorAll(".rate button").forEach((x) => x.classList.remove("selected")); b.classList.add("selected");
         const v = b.dataset.v;
         setAction("Continue", true, () => {
-          finishItem({ id: item.id, skill: item.skill, kind: "free", ok: v === "skip" ? null : v === "pass", text, verdict: v, minutes: extra.minutes, words: extra.words }, v === "pass" ? XP.pass : XP.revise);
+          if (attempt === 2 && firstAI) finishItem({ id: item.id, skill: item.skill, kind: "free", ok: verdictOf(firstAI), text: firstText, ai: firstAI, text2: text, ok2: v === "skip" ? null : v === "pass", verdict2: v, minutes: extra.minutes, words: extra.words }, verdictOf(firstAI) ? XP.pass : XP.revise);
+          else finishItem({ id: item.id, skill: item.skill, kind: "free", ok: v === "skip" ? null : v === "pass", text, verdict: v, minutes: extra.minutes, words: extra.words }, v === "pass" ? XP.pass : XP.revise);
           nextItem();
         });
       });
@@ -691,9 +731,19 @@
     stopTimer();
     setProgress(1);
     const { pos, mode, results, xp } = session;
-    store.history.push({ ts: Date.now(), date: today(), stage: pos.stage, day: pos.day, mode, xp, items: results });
-    store.xp += xp;
-    save(); updateTop();
+    if (!session.entry) {
+      session.entry = { ts: Date.now(), date: today(), stage: pos.stage, day: pos.day, mode, xp, items: results };
+      store.history.push(session.entry);
+      store.xp += xp;
+    }
+    try { save(); } catch {
+      setFeedback("bad", "Not saved: this browser is out of storage.", "Keep this page open. Free some space, then try again.");
+      setAction("Try saving again", true, done);
+      return;
+    }
+    try { localStorage.removeItem(DRAFT); } catch {}
+    updateTop();
+    session.finished = true; Shared.unguard(); Shared.paint();
     const auto = results.filter((r) => r.kind !== "free");
     const free = results.find((r) => r.kind === "free");
     const missed = [...new Set(auto.filter((r) => !r.ok).map((r) => SKILL_LABEL[r.skill]))];
@@ -706,8 +756,18 @@
       <div class="home-card">${missed.length ? `<span class="tag">Coming back for review</span><p style="margin:6px 0 0">${esc(missed.join(", "))}. Questions you missed return in 1, 3 and 7 days until you get them right twice.</p>`
         : `<p style="margin:0">Clean sweep. Nothing to review from today.</p>`}</div>`;
     setFeedback("good", "Saved.", syncCfg().gistId ? "Syncing to your gist." : "");
-    setAction("Home", true, home);
-    syncNow();
+    const nx = Shared.next("ielts");
+    const goHome = () => home({ focus: true });
+    const saving = syncNow();
+    if (nx.todo) {
+      app.insertAdjacentHTML("beforeend", `<div class="row"><button class="secondary" id="finHome">Home</button></div>`);
+      $("finHome").onclick = goHome;
+      setAction(nx.label, true, () => { setAction("Saving…", false); Shared.go(nx.key, saving); });
+    } else {
+      setFeedback("good", "Both done today 🔥", syncCfg().gistId ? "Syncing to your gist." : "");
+      setAction("Home", true, goHome);
+    }
+    Shared.focusHeading();
   }
 
   home();
