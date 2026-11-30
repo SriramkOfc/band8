@@ -51,3 +51,5 @@ input.t{width:100%;border:2px solid var(--line);border-radius:14px;padding:12px 
 .foot[role=status]:not(.good):not(.bad)>div,.foot[role=status]:not(.good):not(.bad)>div>.row{background:#fff;padding-bottom:0}
 .foot[role=status]>div>.row{position:sticky;bottom:0;padding:10px 0 calc(16px + env(safe-area-inset-bottom))!important}
 @media(max-width:360px){.tabs button{padding:0 5px;font-size:13px}}
+.seg{background:rgba(118,118,128,.16)}.seg button:not(.on){color:#4f5560}.switcher a:focus-visible{outline-offset:-3px}
+:focus-visible{outline-color:var(--accent-dark)}

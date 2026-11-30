@@ -23,14 +23,14 @@ window.Shared = (() => {
     return { streak: run(days), done: days.has(today()), resume: okDraft(read("aieng.draft")) };
   }
   const status = () => ({ ielts: ielts(), ai: ai() });
-  const NAME = { ielts: "IELTS", ai: "AI" };
+  const NAME = { ielts: "IELTS", ai: "AI" }, LABEL = { ielts: "IELTS", ai: "AI Engineer" };
   function paint() {
     const s = status();
     for (const a of document.querySelectorAll(".switcher [data-app]")) {
       const k = a.dataset.app, x = s[k];
-      a.querySelector(".sw-n").textContent = x.streak ? (x.streak > 99 ? `${x.streak}` : `🔥 ${x.streak}`) : "";
-      a.querySelector(".sw-d").textContent = x.resume ? "▶" : x.done ? "✓" : "";
-      a.setAttribute("aria-label", `${NAME[k]}, ${x.streak} day streak, ${x.resume ? "lesson to resume" : x.done ? "done today" : "not done today"}`);
+      const days = `${x.streak} day${x.streak === 1 ? "" : "s"}`;
+      a.querySelector(".sw-n").textContent = x.resume ? "Resume lesson" : x.done ? "Done today" : x.streak ? `${days} streak`.replace("days streak", "day streak") : "Start today";
+      a.setAttribute("aria-label", `${LABEL[k]}, ${x.streak} day streak, ${x.resume ? "lesson to resume" : x.done ? "done today" : "not done today"}`);
     }
   }
   const el = (k) => document.querySelector(`.switcher [data-app=${k}]`);
@@ -84,7 +84,7 @@ window.Shared = (() => {
   const lesson = (on) => document.body.classList.toggle("in-lesson", on);
   paint();
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
-  idle(() => { const here = document.querySelector(".switcher [aria-current]"); const other = here && here.dataset.app === "ielts" ? ["ai/", "ai/ai.css?v=5", "ai/bank.js?v=5", "ai/engine.js?v=5", "ai/store.js?v=5", "ai/app.js?v=5"] : ["../", "../curriculum.js?v=5", "../app.js?v=5"]; for (const href of other) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; document.head.append(l); } });
+  idle(() => { const here = document.querySelector(".switcher [aria-current]"); const other = here && here.dataset.app === "ielts" ? ["ai/", "ai/ai.css?v=8", "ai/bank.js?v=8", "ai/engine.js?v=8", "ai/store.js?v=8", "ai/app.js?v=8"] : ["../", "../curriculum.js?v=8", "../app.js?v=8"]; for (const href of other) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; document.head.append(l); } });
   const settled = () => Date.now() - changed >= 400;
   return { settled, screen, okDraft, status, paint, next, go, enter, exit, unguard, lesson, focusHeading };
 })();

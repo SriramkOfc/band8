@@ -288,15 +288,19 @@
   let syncState = "idle", syncError = "";
 
   async function ghApi(path, opts = {}) {
+    const ctl = new AbortController(), lim = setTimeout(() => ctl.abort(), 20000);
+    try {
     const res = await fetch(`https://api.github.com${path}`, {
-      ...opts,
+      ...opts, signal: ctl.signal, cache: "no-store",
       headers: {
         Authorization: `Bearer ${syncCfg().token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
         ...(opts.body ? { "Content-Type": "application/json" } : {}),
       },
     });
     if (!res.ok) throw new Error(res.status === 401 ? "Token rejected (expired or wrong)" : res.status === 404 ? "Gist not found, or the token lacks gist access" : `GitHub error ${res.status}`);
-    return res.json();
+    return await res.json();
+    } catch (e) { throw e.name === "AbortError" ? new Error("GitHub took too long") : e; }
+    finally { clearTimeout(lim); }
   }
   function merge(a, b) {
     const hist = new Map();
@@ -307,12 +311,26 @@
   async function pull() {
     const g = await ghApi(`/gists/${syncCfg().gistId}`);
     const f = g.files && g.files[FILE];
-    if (!f) throw new Error("Progress file missing from the gist");
-    const text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
-    let remote = {};
-    try { remote = JSON.parse(text || "{}"); } catch {}
+    const other = !!(g.files && g.files["aieng-progress.json"]);
+    if (!f && !other) throw new Error("Progress file missing from the gist");
+    // A cloud copy that cannot be read is never treated as empty: that would overwrite it.
+    let remote = { history: [] };
+    if (f) {
+      let text = f.content;
+      if (f.truncated) {
+        const ctl = new AbortController(), lim = setTimeout(() => ctl.abort(), 30000);
+        try {
+          const raw = await fetch(f.raw_url, { cache: "no-store", signal: ctl.signal });
+          if (!raw.ok) throw new Error();
+          text = await raw.text();
+        } catch { throw new Error("Could not read the cloud copy, so it was left untouched"); } finally { clearTimeout(lim); }
+      }
+      try { remote = JSON.parse(text); } catch { throw new Error("The cloud copy could not be read, so it was left untouched"); }
+      if (!remote || !Array.isArray(remote.history)) throw new Error("The cloud copy looks wrong, so it was left untouched");
+    }
     store = merge(merge(load(), store), remote);
     localStorage.setItem(KEY, JSON.stringify(store));
+    return !f || JSON.stringify(store.history) !== JSON.stringify(remote.history);
   }
   async function push() {
     await ghApi(`/gists/${syncCfg().gistId}`, { method: "PATCH", body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(store, null, 1) } } }) });
@@ -320,7 +338,13 @@
   async function syncNow() {
     if (!syncCfg().token || !syncCfg().gistId) return;
     syncState = "syncing"; refreshCards();
-    try { await pull(); await push(); setSync({ lastSync: Date.now(), pending: false }); syncState = "ok"; }
+    try {
+      // push only when there is something new, then read back in case another device saved at the same moment
+      for (let i = 0; await pull(); i++) {
+        if (i >= 3) throw new Error("GitHub did not keep the save yet. It will retry.");
+        await push();
+      }
+      setSync({ lastSync: Date.now(), pending: false }); syncState = "ok"; }
     catch (e) { setSync({ pending: true }); syncState = "error"; syncError = e.message || "Could not reach GitHub"; }
     if (!session) home(); else refreshCards();
   }
@@ -331,7 +355,7 @@
       let gistId = null;
       for (let page = 1; page <= 5 && !gistId; page++) {
         const list = await ghApi(`/gists?per_page=100&page=${page}`);
-        const hit = list.find((g) => g.files && g.files[FILE]);
+        const hit = list.find((g) => g.files && g.files[FILE]) || list.find((g) => g.files && g.files["aieng-progress.json"]);
         if (hit) gistId = hit.id;
         if (list.length < 100) break;
       }
@@ -418,7 +442,7 @@
     refreshCards();
     $("resetBtn").onclick = async () => {
       const synced = syncCfg().token && syncCfg().gistId;
-      if (!confirm(`Clear all progress${synced ? " here and in your cloud gist" : " on this device"}? This can't be undone.`)) return;
+      if (!confirm(`Clear all progress${synced ? " here and in your cloud gist" : " on this device"}? Another device that still has your progress can bring it back.`)) return;
       localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); store = load(); save();
       if (synced) { try { await push(); setSync({ lastSync: Date.now(), pending: false }); } catch { setSync({ pending: true }); } }
       home();
@@ -755,7 +779,7 @@
       </div>
       <div class="home-card">${missed.length ? `<span class="tag">Coming back for review</span><p style="margin:6px 0 0">${esc(missed.join(", "))}. Questions you missed return in 1, 3 and 7 days until you get them right twice.</p>`
         : `<p style="margin:0">Clean sweep. Nothing to review from today.</p>`}</div>`;
-    setFeedback("good", "Saved.", syncCfg().gistId ? "Syncing to your gist." : "");
+    setFeedback("good", "Saved.", syncCfg().gistId ? "Syncing to your gist." : "On this device only. Connect cloud sync to keep it safe.");
     const nx = Shared.next("ielts");
     const goHome = () => home({ focus: true });
     const saving = syncNow();
@@ -770,6 +794,7 @@
     Shared.focusHeading();
   }
 
+  addEventListener("online", () => syncNow());
   home();
   syncNow();
 })();

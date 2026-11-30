@@ -16,20 +16,20 @@ function keep(){/* another tab may have written since we loaded */
 const cfg=()=>read(SYNC),linked=()=>!!(cfg().token&&cfg().gistId);
 const setCfg=p=>localStorage.setItem(SYNC,JSON.stringify({...cfg(),...p}));
 const pend=v=>{try{localStorage.setItem('aieng.pending',v?'1':'')}catch(e){}};
-async function api(path,opts={}){const r=await fetch('https://api.github.com'+path,{...opts,cache:'no-store',headers:{Authorization:'Bearer '+cfg().token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opts.body?{'Content-Type':'application/json'}:{})}});
- if(!r.ok)throw new Error(r.status===401?'Token rejected (expired or wrong)':r.status===404?'Gist not found, or the token lacks gist access':'GitHub error '+r.status);return r.json()}
-const text=async f=>{if(!f.truncated)return f.content;const r=await fetch(f.raw_url,{cache:'no-store'});if(!r.ok)throw new Error('Could not read the saved file');return r.text()};
+async function api(path,opts={}){const c=new AbortController(),lim=setTimeout(()=>c.abort(),20000);try{const r=await fetch('https://api.github.com'+path,{...opts,signal:c.signal,cache:'no-store',headers:{Authorization:'Bearer '+cfg().token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opts.body?{'Content-Type':'application/json'}:{})}});
+ if(!r.ok)throw new Error(r.status===401?'Token rejected (expired or wrong)':r.status===404?'Gist not found, or the token lacks gist access':'GitHub error '+r.status);return await r.json()}catch(e){throw e.name==='AbortError'?new Error('GitHub took too long'):e}finally{clearTimeout(lim)}}
+const text=async f=>{if(!f.truncated)return f.content;const c=new AbortController(),lim=setTimeout(()=>c.abort(),30000);try{const r=await fetch(f.raw_url,{cache:'no-store',signal:c.signal});if(!r.ok)throw 0;return await r.text()}catch(e){throw new Error('Could not read the cloud copy, so it was left untouched')}finally{clearTimeout(lim)}};
 async function once(){
  const g=await api('/gists/'+cfg().gistId),f=g.files&&g.files[FILE];let remote={events:[],gen:[]};
  if(f){try{remote=JSON.parse(await text(f))}catch(e){throw new Error('The cloud copy could not be read, so it was left untouched')}if(!remote||!Array.isArray(remote.events))throw new Error('The cloud copy looks wrong, so it was left untouched')}
  const p=g.files&&g.files[PACKS];if(p){try{const v=JSON.parse(await text(p));packs=(v.packs||[]).flatMap(x=>x.items||[]);packSrc=(v.packs||[]).flatMap(x=>x.sources||[]);localStorage.setItem('aieng.packs',JSON.stringify({items:packs,sources:packSrc}))}catch(e){}}
  data=union(remote,data);keep();
  const n=data.events.length;
- if(!f||n!==remote.events.length||data.gen.length!==(remote.gen||[]).length)await api('/gists/'+cfg().gistId,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:JSON.stringify(data)}}})});
+ const keys=a=>a.map(e=>e?ekey(e):'').join('\n'),gk=a=>(a||[]).map(x=>x&&x.id).join();if(!f||keys(data.events)!==keys(remote.events)||gk(data.gen)!==gk(remote.gen)){await api('/gists/'+cfg().gistId,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:JSON.stringify(data)}}})});wrote=true}
  return n}
 async function sync(){if(!linked())return;if(running){again=true;return running}
- running=(async()=>{state='syncing';onchange('sync');try{let n;do{again=false;n=await once()}while(again||data.events.length>n);pend(false);state='ok';try{localStorage.setItem('aieng.last',Date.now())}catch(e){}}catch(e){pend(true);state='error';error=e.message||'Could not reach GitHub'}running=null;onchange('data')})();return running}
-let again=false;
+ running=(async()=>{state='syncing';onchange('sync');try{let n,i=0;do{again=false;wrote=false;n=await once()}while(i++<4&&(again||wrote||data.events.length>n));if(wrote)throw new Error('GitHub did not keep the save yet. It will retry.');pend(false);state='ok';try{localStorage.setItem('aieng.last',Date.now())}catch(e){}}catch(e){pend(true);state='error';error=e.message||'Could not reach GitHub'}running=null;onchange('data')})();return running}
+let again=false,wrote=false;
 function soon(ms=2500){pend(true);clearTimeout(timer);if(linked())timer=setTimeout(sync,ms)}
 function add(e){let at=Date.now();const l=data.events[data.events.length-1];if(l&&at<=l.at)at=l.at+1;data.events.push({at,...e});keep();soon()}
 function addGen(items){data=union(data,{gen:items});keep();soon()}
