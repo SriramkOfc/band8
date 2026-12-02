@@ -14,7 +14,9 @@
   };
   const STAGE_NAME = { 1: "Stage 1 · Rewire how you read the question", 2: "Stage 2 · Paragraphs and plans", 3: "Stage 3 · Full timed essays" };
   const XP = { right: 10, pass: 15, revise: 5 };
-  const DEFAULT_MODEL = "gemini-2.5-flash";
+  const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+  // Retired models are swapped for the current one. Only the AI setting changes, never progress.
+  const RETIRED = /^gemini-(1\.|2\.)/;
 
   const $ = (id) => document.getElementById(id);
   const app = $("app");
@@ -220,6 +222,7 @@
   // ---------- AI feedback (Gemini, key stays on this device) ----------
   const AIKEY = "band8.ai"; // { key, model }
   const aiCfg = () => { try { return JSON.parse(localStorage.getItem(AIKEY) || "{}"); } catch { return {}; } };
+  try { const c = aiCfg(); if (c.key && (!c.model || /^gemini-(1\.|2\.)/.test(c.model))) localStorage.setItem(AIKEY, JSON.stringify({ ...c, model: "gemini-3.5-flash-lite" })); } catch {}
   const hasAI = () => !!aiCfg().key;
 
   function graderInput(item, text, extra = {}) {
@@ -245,6 +248,14 @@
   }
 
   async function askAI(item, text, extra) {
+    try { return await askOnce(item, text, extra); } catch (e) {
+      const m = aiCfg().model || DEFAULT_MODEL;
+      if (m === DEFAULT_MODEL || !/no longer available|not found|not supported|deprecated/i.test(e.message || "")) throw e;
+      localStorage.setItem(AIKEY, JSON.stringify({ ...aiCfg(), model: DEFAULT_MODEL }));
+      return askOnce(item, text, extra);
+    }
+  }
+  async function askOnce(item, text, extra) {
     const { key, model } = aiCfg();
     const g = graderInput(item, text, extra);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || DEFAULT_MODEL)}:generateContent`;
@@ -268,7 +279,7 @@
     }
     const j = await res.json();
     const cand = j.candidates && j.candidates[0];
-    const t = cand && cand.content && (cand.content.parts || []).map((p) => p.text || "").join("");
+    const t = cand && cand.content && (cand.content.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
     if (!t) throw new Error("The AI returned nothing. Try again.");
     return JSON.parse(t.replace(/^```(json)?\s*|\s*```$/g, ""));
     } catch (e) { throw e.name === "AbortError" ? new Error("The AI took too long. Your writing is still here: try again.") : e; }

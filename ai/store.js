@@ -40,9 +40,12 @@ async function connect(token){setCfg({token,gistId:null});state='syncing';onchan
  catch(e){localStorage.removeItem(SYNC);state='error';error=e.message||'Could not connect';onchange('sync')}}
 const disconnect=()=>{localStorage.removeItem(SYNC);state='idle';onchange('sync')};
 /* AI: the same Gemini key the IELTS page uses */
+const MODEL='gemini-3.5-flash-lite';
+try{const c=read(AIK);if(c.key&&(!c.model||/^gemini-(1\.|2\.)/.test(c.model)))localStorage.setItem(AIK,JSON.stringify({...c,model:MODEL}))}catch(e){}
 const ai=()=>read(AIK),hasAI=()=>!!ai().key;
 const setAI=o=>o?localStorage.setItem(AIK,JSON.stringify({...ai(),...o})):localStorage.removeItem(AIK);
-async function ask(prompt){const m=ai().model||'gemini-2.5-flash',c=new AbortController(),t=setTimeout(()=>c.abort(),60000);
+async function ask(prompt){try{return await ask1(prompt)}catch(e){if((ai().model||MODEL)===MODEL||!/no longer available|not found|not supported|deprecated/i.test(e.message||''))throw e;setAI({model:MODEL});return ask1(prompt)}}
+async function ask1(prompt){const m=ai().model||MODEL,c=new AbortController(),t=setTimeout(()=>c.abort(),60000);
  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json','x-goog-api-key':ai().key},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.2}})});
   if(!r.ok){let x='AI error '+r.status;try{const j=await r.json();x=j.error.message||x}catch(e){}throw new Error(r.status===429?'Free AI limit reached for now. Try again in a minute.':x)}
   const j=await r.json(),s=((j.candidates||[])[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');if(!s)throw new Error('The AI returned nothing. Try again.');return JSON.parse(s.replace(/^```(json)?\s*|\s*```$/g,''))}

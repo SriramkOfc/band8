@@ -84,7 +84,7 @@ window.Shared = (() => {
   const lesson = (on) => document.body.classList.toggle("in-lesson", on);
   paint();
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
-  idle(() => { const here = document.querySelector(".switcher [aria-current]"); const other = here && here.dataset.app === "ielts" ? ["ai/", "ai/ai.css?v=8", "ai/bank.js?v=8", "ai/engine.js?v=8", "ai/store.js?v=8", "ai/app.js?v=8"] : ["../", "../curriculum.js?v=8", "../app.js?v=8"]; for (const href of other) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; document.head.append(l); } });
+  idle(() => { const here = document.querySelector(".switcher [aria-current]"); const other = here && here.dataset.app === "ielts" ? ["ai/", "ai/ai.css?v=9", "ai/bank.js?v=9", "ai/engine.js?v=9", "ai/store.js?v=9", "ai/app.js?v=9"] : ["../", "../curriculum.js?v=9", "../app.js?v=9"]; for (const href of other) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; document.head.append(l); } });
   const settled = () => Date.now() - changed >= 400;
   return { settled, screen, okDraft, status, paint, next, go, enter, exit, unguard, lesson, focusHeading };
 })();
