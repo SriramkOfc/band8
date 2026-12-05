@@ -14,30 +14,32 @@
 
 
   // Formal Tamil script -> consistent Tanglish (fixed rules, so spelling never drifts)
-  const TV = { "அ": "a", "ஆ": "aa", "இ": "i", "ஈ": "ee", "உ": "u", "ஊ": "oo", "எ": "e", "ஏ": "e", "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au", "ஃ": "h" };
+  const TV = { "அ": "a", "ஆ": "aa", "இ": "i", "ஈ": "ee", "உ": "u", "ஊ": "oo", "எ": "e", "ஏ": "e", "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au" };
   const TS = { "ா": "aa", "ி": "i", "ீ": "ee", "ு": "u", "ூ": "oo", "ெ": "e", "ே": "e", "ை": "ai", "ொ": "o", "ோ": "o", "ௌ": "au" };
-  const TC = { "க": "k", "ங": "n", "ச": "s", "ஞ": "nj", "ட": "d", "ண": "n", "த": "th", "ந": "n", "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l", "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h" };
+  const TC = { "க": "k", "ங": "ng", "ச": "s", "ஞ": "nj", "ட": "d", "ண": "n", "த": "th", "ந": "n", "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l", "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h", "ஶ": "sh" };
+  const TA = /[஀-௿]/, SOFT = "யரலழள";
   function tanglish(t) {
     const a = [...String(t || "").normalize("NFC")], out = [];
     for (let i = 0; i < a.length; i++) {
       const c = a[i];
+      if (c === "ஃ") { if (a[i + 1] !== "ப") out.push("h"); continue; }
       if (TV[c]) { out.push(TV[c]); continue; }
-      if (!TC[c]) { out.push(c); continue; }
-      const prev = a[i - 1], prevC = a[i - 2], next = a[i + 1], dead = prev === "்";
-      const vowelBefore = next !== "்" && prev && (TS[prev] || TV[prev] || TC[prev]);
+      if (TS[c]) { out.push(TS[c]); continue; }
+      if (c >= "௦" && c <= "௯") { out.push(String(c.charCodeAt(0) - 0xBE6)); continue; }
+      if (!TC[c]) { if (!TA.test(c)) out.push(c); continue; }
+      const prev = a[i - 1], next = a[i + 1], dead = prev === "்", pc = dead ? a[i - 2] : "", mute = next === "்", nc = mute ? a[i + 2] : "";
+      const start = !prev || !TA.test(prev);
+      const sandhi = start && prev === " " && a[i - 2] === "்" && a[i - 3] === c;
       let r = TC[c];
-      if (c === "க" && dead && prevC === "ங") r = "g";
-      else if (c === "க" && vowelBefore) r = "g";
-      else if (c === "ச" && dead && (prevC === "ச" || prevC === "ஞ")) r = "ch";
-      else if (c === "ச" && next === "்" && a[i + 2] === "ச") r = "c";
-      else if (c === "ட" && dead && prevC === "ட") r = "t";
-      else if (c === "ட" && next === "்" && a[i + 2] === "ட") r = "t";
-      else if (c === "ற" && dead && prevC === "ற") r = "r";
-      else if (c === "ற" && next === "்" && a[i + 2] === "ற") r = "t";
-      else if (c === "த" && dead && prevC === "ந") r = "dh";
-      else if (c === "த" && vowelBefore) r = "dh";
-      else if (c === "ப" && dead && prevC === "ம") r = "b";
-      if (next === "்") { out.push(r); i++; }
+      if (c === "க") r = mute || start ? "k" : dead ? ("ஙனண".includes(pc) || SOFT.includes(pc) ? "g" : "k") : "g";
+      else if (c === "ங") r = mute && nc === "க" ? "n" : "ng";
+      else if (c === "ஞ") r = mute && (nc === "ச" || nc === "ஞ") ? "n" : dead && pc === "ஞ" ? "j" : start ? "gn" : "nj";
+      else if (c === "ச") r = mute ? (nc === "ச" ? "c" : "ch") : dead && "சடற".includes(pc) ? "ch" : dead && pc === "ஞ" ? "j" : sandhi ? "ch" : "s";
+      else if (c === "ட") r = mute ? (nc !== "ட" && dead && "ணன".includes(pc) ? "d" : "t") : dead && pc === "ட" ? "t" : "d";
+      else if (c === "ற") r = mute ? (nc === "ற" ? "t" : "r") : dead && pc === "ற" ? "r" : dead && pc === "ன" ? "dr" : "r";
+      else if (c === "த") r = mute || start ? "th" : dead ? ("நய".includes(pc) ? "dh" : "th") : "dh";
+      else if (c === "ப") r = prev === "ஃ" ? "f" : mute || start ? "p" : dead && "மனண".includes(pc) ? "b" : "p";
+      if (mute) { out.push(r); i++; }
       else if (TS[next]) { out.push(r + TS[next]); i++; }
       else out.push(r + "a");
     }
@@ -130,11 +132,15 @@
       <h1>${done ? "Done for today ✓" : `Day ${n + 1}: ${esc(domain)}`}</h1>
       <p class="sub">About 15 minutes. One CCL-style dialogue, ${lang ? `English and ${esc(lang)}` : "English and your language"}, in segments of up to 35 words. Listen once (one repeat allowed, like the test), then interpret aloud. The AI marks each segment for accuracy, omissions, distortions and language quality. The test pass mark is 29 of 45 per dialogue.</p>
       ${!hasKey ? `<div class="home-card warn"><b>Needs AI.</b> Add your free Gemini key on the IELTS tab (AI feedback card). This tab uses the same key.</div>` : ""}
+      <div class="home-card"><span class="tag">Vocab drills · 10 terms, about 3 minutes</span><div class="row">${Object.entries(BANK.vocab || {}).map(([k, v]) => `<button class="secondary" data-voc="${k}">${esc(v.title)} <small>${mastery(k)}%</small></button>`).join("")}</div></div>
+      <div class="home-card"><span class="tag">Note-taking · one segment, about 2 minutes</span><p class="sub" style="margin:6px 0 10px">Hear it once, note only what memory drops: numbers, dates, names, negatives, conditions, lists. Digits and symbols, one detail per line.</p><button class="secondary" id="notesBtn">Practise notes</button></div>
       ${last.length ? `<div class="home-card"><span class="tag">Recent</span><ul class="history">${last.map((h) => `<li><span>${esc(h.date)} · ${esc(h.domain)}</span><span>${h.mark}/45 ${h.mark >= 29 ? "✓" : ""}</span></li>`).join("")}</ul></div>` : ""}
       <p class="sub">${esc(syncNote)}</p>`;
     setAction(done ? "Extra dialogue" : "Start", hasKey, () => start(domain));
+    app.querySelectorAll("[data-voc]").forEach((x) => x.onclick = () => vocab(x.dataset.voc));
+    const nb = $("notesBtn"); if (nb) nb.onclick = notes;
   }
-  $("homeBtn").onclick = () => { if (!ses || confirm("Leave this dialogue? It won't be saved.")) home(); };
+  $("homeBtn").onclick = () => { if (!ses || ses.light || confirm("Leave this dialogue? It won't be saved.")) home(); };
 
   // ---------- session ----------
   async function start(domain) {
@@ -143,7 +149,7 @@
     app.innerHTML = `<span class="tag">${esc(domain)}</span><h2>Writing today's dialogue…</h2>`; setAction("Loading…", false);
     try {
       const recent = store.history.slice(-6).map((h) => h.title).join("; ");
-      const d = await ask([{ text: `Write a NAATI CCL (Credentialed Community Language) practice dialogue for the ${lang} test, domain: ${domain}, set in Australia. Two speakers: an English-speaking professional and a ${lang}-speaking client. 10 segments, strictly alternating, starting with English. Each segment 20 to 35 words, natural spoken style, with the details real CCL dialogues test: numbers, dates, names of services, conditions, a few domain terms and one idiomatic phrase. Write the Tamil segments in Tamil script, in the formal, polite register a professional NAATI interpreter uses: standard Tamil vocabulary, respectful forms (நீங்கள், உங்கள்), no slang or casual contractions, and the proper Tamil term for domain words, with the English word only where Tamils in Australia always use it (Medicare, Centrelink). Avoid repeating these recent scenarios: ${recent || "none"}. Return JSON {"title":"short scenario title","intro":"one-sentence scenario as NAATI reads it","segments":[{"lang":"en"|"lo","text":"..."}],"glossary":[{"en":"term","lo":"formal Tamil term in Tamil script"}]} with 6 glossary terms.` }]);
+      const d = await ask([{ text: `Write a NAATI CCL (Credentialed Community Language) practice dialogue for the ${lang} test, domain: ${domain}, set in Australia, matching the real test in format and difficulty. Two speakers: an English-speaking professional (for example a GP, nurse, police officer, solicitor, case officer, teacher, real estate agent, employer or bank officer) and a ${lang}-speaking member of the public. 12 segments, strictly alternating, starting with English (6 English, 6 ${lang}). Each segment 22 to 35 words and never more than 35; the whole dialogue 300 to 350 words. Natural spoken style with one clear purpose, where each segment adds new information and the ${lang} speaker answers what was just asked. Pack in what CCL markers check: exact numbers, dates, times, dollar amounts, durations, frequencies, names of people, places and services, negatives (not, never, unless), conditions and qualifiers (only, at least, about), short lists of 2 or 3 items, 3 or 4 domain terms, and one common English idiom in an English segment. Use realistic Australian details: real agencies and documents (Medicare, Centrelink, Services Australia, NCAT, Fair Work, Home Affairs, NDIS, Legal Aid), Australian spelling, AUD amounts, Sydney or NSW place names and Australian dates (12 March, Term 2). Write the ${lang} segments in Tamil script, in the formal, polite register a professional NAATI interpreter uses: standard written-formal Tamil vocabulary with full verb endings (செய்கிறேன், not செய்றேன்), respectful forms (நீங்கள், உங்கள்), no slang, no casual contractions, no Tanglish, wording that Sri Lankan and Indian Tamils both understand, and the proper Tamil term for domain words, keeping the English only for names Tamils in Australia always use (Medicare, Centrelink, NDIS). Count words before answering. Avoid repeating these recent scenarios: ${recent || "none"}. Return JSON {"title":"short scenario title","intro":"one-sentence scenario as NAATI reads it","segments":[{"lang":"en"|"lo","text":"..."}],"glossary":[{"en":"term","lo":"formal Tamil term in Tamil script"}]} with 6 glossary terms.` }]);
       if (!Array.isArray(d.segments) || d.segments.length < 4) throw new Error("The dialogue came back malformed. Try again.");
       ses = { domain, lang, title: d.title, intro: d.intro, glossary: (d.glossary || []).map((g) => ({ en: g.en, lo: tanglish(g.lo) })), segs: d.segments.map((s) => s.lang === "en" ? { dir: "en", src: s.text } : { dir: "lo", src: tanglish(s.text), ta: s.text }), i: 0 };
       intro();
@@ -183,7 +189,7 @@
     setAction("Marking…", false);
     const prompt = `You are a strict NAATI CCL examiner. Source segment (${s.dir === "en" ? "English" : ses.lang}): """${s.ta || s.src}"""
 The candidate interpreted it into ${to}${audio ? " in the attached audio" : `, typed as: """${$("typed").value.trim()}"""`}. ${s.plays > 1 ? "They used the one allowed repeat." : ""}
-Mark as NAATI does: accuracy of meaning first. List every omission (any detail left out, including numbers, names, qualifiers), distortion (meaning changed), and insertion (content added). Then language quality (grammar, register, naturalness in ${to}) and, for audio, delivery (hesitation, self-correction). Score 0 to 5: 5 complete and natural, 4 minor slips, 3 one meaningful omission or distortion, 2 several, 1 most meaning lost, 0 no attempt. Do not inflate. The candidate may speak Tamil in a casual style; judge register against formal NAATI Tamil. Whenever you write Tamil (the transcript or the model answer), use Tamil script in the formal register. Return JSON {"heard":"what the candidate said, transcribed","score":0,"omissions":[],"distortions":[],"insertions":[],"language":"one line","fix":"one imperative line","model":"a complete natural ${to} interpretation${to === "Tamil" ? " in formal Tamil" : ""}"}`;
+Mark against NAATI's CCL criteria in this order. 1 Accuracy of meaning: list every omission (any detail left out, including numbers, dates, names, negatives, qualifiers such as only, about, at least, and items of a list), distortion (meaning changed, including a wrong number, unit, date, tense or who did what), and insertion (content added, including the candidate's own explanation). 2 Quality of language: grammar, idiom and natural phrasing in ${to}; word-for-word calques that a native speaker would not say; English words left in when a common ${to} word exists (well-known names such as Medicare or Centrelink are fine). 3 Register: polite and appropriate to a professional setting (நீங்கள், respectful verb forms); everyday spoken Tamil is acceptable if polite and clear, but slang, நீ forms or rude tone are errors. 4 Delivery, for audio only: long pauses, false starts, repeated self-corrections, unfinished sentences. Score 0 to 5: 5 every detail kept, nothing changed or added, natural and well delivered; 4 complete meaning with only minor language or delivery slips; 3 one meaningful omission or distortion (a single wrong or missing number, date, name, negative or condition is meaningful), or several language errors; 2 two or more meaningful errors; 1 most of the meaning lost; 0 no attempt, wrong language or only fragments. A segment the real test would penalise for meaning can never score above 3. When unsure between two scores, give the lower. Do not reward effort or partial recall, and do not inflate. Whenever you write Tamil (the transcript or the model answer), use Tamil script in the formal register. Return JSON {"heard":"what the candidate said, transcribed","score":0,"omissions":[],"distortions":[],"insertions":[],"language":"one line","fix":"one imperative line","model":"a complete natural ${to} interpretation${to === "Tamil" ? " in formal Tamil" : ""}"}`;
     try {
       const r = await ask(audio ? [{ text: prompt }, { inline_data: { mime_type: "audio/wav", data: audio.b64 } }] : [{ text: prompt }]);
       r.heard = tanglish(r.heard); r.model = tanglish(r.model);
@@ -212,6 +218,88 @@ Mark as NAATI does: accuracy of meaning first. List every omission (any detail l
     setFb("good", "Saved.", "Syncing to your gist.");
     const nx = Shared.next("naati"), saving = sync();
     setAction(nx.todo ? nx.label : "Home", true, () => nx.todo ? Shared.go(nx.key, saving) : home());
+  }
+
+
+  // ---------- vocab drills (bank.js, formal Tamil shown as Tanglish) ----------
+  const BANK = window.NAATI_BANK || { vocab: {}, notes: [] };
+  const lastOk = (sec) => { const m = {}; store.history.filter((h) => h.kind === "vocab" && h.sec === sec).forEach((h) => (h.res || []).forEach(([en, ok]) => (m[en] = ok))); return m; };
+  function mastery(sec) { const t = (BANK.vocab[sec] || {}).terms || [], m = lastOk(sec); return t.length ? Math.round((100 * t.filter((x) => m[x.en]).length) / t.length) : 0; }
+  function vocab(sec) {
+    const v = BANK.vocab[sec], m = lastOk(sec);
+    const rank = (x) => (m[x.en] === false ? 0 : m[x.en] === undefined ? 1 : 2) + Math.random() * 0.9;
+    const pick = [...v.terms].sort((a, b) => rank(a) - rank(b)).slice(0, 10);
+    ses = { light: true, sec, pick, i: 0, res: [] };
+    Shared.lesson(true); Shared.enter(() => { home(); }, false);
+    vq();
+  }
+  function vq() {
+    const { sec, pick, i } = ses, t = pick[i], terms = BANK.vocab[sec].terms, toTa = i % 2 === 0;
+    const others = terms.filter((x) => x !== t).sort(() => Math.random() - 0.5).slice(0, 3);
+    const opts = [t, ...others].sort(() => Math.random() - 0.5);
+    const show = (x) => (toTa ? tanglish(x.ta) : x.en);
+    $("progressFill").style.width = `${Math.round((i / pick.length) * 100)}%`; setFb(null, "");
+    app.innerHTML = `<span class="tag">${esc(BANK.vocab[sec].title)} · ${i + 1} of ${pick.length}</span>
+      <h2>${toTa ? "How would you say this in formal Tamil?" : "What does this mean in English?"}</h2>
+      <div class="prompt" style="font-size:20px;font-weight:800">${esc(toTa ? t.en : tanglish(t.ta))}${toTa ? "" : ` <button class="secondary" id="say" style="padding:6px 10px">🔊</button>`}</div>
+      <div class="options">${opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(show(o))}</button>`).join("")}</div>`;
+    const say = $("say"); if (say) say.onclick = () => speak(tanglish(t.ta), LANGS.Tamil);
+    app.querySelectorAll(".opt").forEach((b) => b.onclick = () => {
+      const ok = opts[+b.dataset.k] === t;
+      app.querySelectorAll(".opt").forEach((x) => { x.disabled = true; if (opts[+x.dataset.k] === t) x.classList.add("right"); else if (x === b) x.classList.add("wrong"); else x.classList.add("dim"); });
+      app.querySelector(".options").insertAdjacentHTML("afterend", `<div class="model"><b>${esc(t.en)} = ${esc(tanglish(t.ta))}</b>${esc(t.ta)}${t.note ? `<br><small>${esc(t.note)}</small>` : ""}</div>`);
+      ses.res.push([t.en, ok]);
+      setFb(ok ? "good" : "bad", ok ? "Correct!" : "Not quite. It comes back next round.");
+      setAction(ses.i + 1 < pick.length ? "Continue" : "Finish", true, () => { ses.i++; ses.i < pick.length ? vq() : vdone(); });
+    });
+    setAction("Pick one", false);
+  }
+  function vdone() {
+    const right = ses.res.filter((r) => r[1]).length;
+    store.history.push({ ts: Date.now(), date: today(), kind: "vocab", sec: ses.sec, res: ses.res }); save();
+    const sec = ses.sec; ses = null; Shared.unguard(); sync();
+    $("progressFill").style.width = "100%";
+    app.innerHTML = `<span class="tag">${esc(BANK.vocab[sec].title)}</span><h1>${right} / 10</h1><p class="sub">Section mastery: ${mastery(sec)}%. Missed terms come first next time.</p>`;
+    setFb("good", "Saved."); setAction("Home", true, home);
+  }
+
+  // ---------- note-taking ----------
+  function notes() {
+    const seen = {}; store.history.filter((h) => h.kind === "notes").forEach((h) => (seen[h.id] = h.ts));
+    const list = BANK.notes || []; if (!list.length) return;
+    const n = [...list].sort((a, b) => (seen[a.id] || 0) - (seen[b.id] || 0) || Math.random() - 0.5)[0];
+    const heard = n.lang === "ta" ? tanglish(n.text) : n.text;
+    ses = { light: true }; Shared.lesson(true); Shared.enter(() => { home(); }, false);
+    $("progressFill").style.width = "0"; setFb(null, "");
+    app.innerHTML = `<span class="tag">Note-taking · ${esc((BANK.vocab[n.domain] || {}).title || n.domain)} · ${n.lang === "ta" ? "Tamil" : "English"}</span>
+      <h2>Play it once and note only the details</h2>
+      <div class="trap"><b>Method</b>Digits for every number, date, dose and amount (3x/d, 15/3, $60/wk). First 3 or 4 letters of names (Centr). ✗ for not or never. "if" and "unless" as is. → then, ↑ ↓ more or less, ? asked, b/c because. One detail per line. Never write the, is or that.</div>
+      <div class="row"><button class="secondary" id="play">▶ Play once</button></div>
+      <textarea id="nt" rows="8" placeholder="Your notes, one detail per line" style="margin-top:12px"></textarea><div id="out"></div>`;
+    let played = false;
+    $("play").onclick = async () => { if (played) return; played = true; $("play").disabled = true; $("play").textContent = "Playing…"; await speak(heard, n.lang === "ta" ? LANGS.Tamil : "en-AU"); $("play").textContent = "Played"; setAction("Check my notes", true, check); };
+    $("nt").focus({ preventScroll: true });
+    setAction("Check my notes", false);
+    async function check() {
+      const text = $("nt").value.trim(), words = (text.match(/\S+/g) || []).length;
+      setAction("Checking…", false);
+      let r = null;
+      if (read(AIK).key) {
+        try { r = await ask([{ text: `You check interpreter notes for a NAATI CCL candidate. The segment (${n.lang === "ta" ? "Tamil" : "English"}): """${n.text}"""\nKey details that must survive:\n${n.keys.map((k, i) => `${i}. ${k.d} (${k.t})`).join("\n")}\nThe candidate's notes:\n"""${text}"""\nBe strict. A key detail counts as caught only if the notes would let them recall it exactly; abbreviations and symbols are fine. Numbers, dates, times, amounts, percentages, durations and frequencies are caught only if the exact value is written (in digits or words) with its unit and relation: 15 for 50, 418 for 481, 3 for 13, the wrong month, a missing "a week", "per hour" or "at least", or one end of a range missing means NOT caught, and the key goes in "wrong" with the reason. A negative is caught only if the notes mark it (✗, no, not). A list is caught only if every item is there. A condition is caught only if the "if" or "unless" link is shown. Never give credit for a detail the candidate could only guess. List words in the notes that carry nothing a memory would drop (articles, filler, words copied from the obvious context). Return JSON {"caught":[indices],"wrong":[{"i":0,"why":"..."}],"wasted":["..."],"tip":"one imperative line"}` }]); } catch (e) { r = null; }
+      }
+      if (!r) { const low = text.toLowerCase(); r = { caught: n.keys.map((k, i) => ((k.d.match(/[\w$%]+/g) || []).some((w) => w.length > 1 && low.includes(w.toLowerCase())) ? i : -1)).filter((i) => i >= 0), wasted: (text.match(/\b(the|a|an|is|are|was|that|and|to|of)\b/gi) || []), tip: "Without AI this check is rough: compare your notes with the list yourself.", rough: true }; }
+      const caught = new Set(r.caught || []), wrong = {}; (r.wrong || []).forEach((w) => (wrong[w.i] = w.why));
+      $("out").innerHTML = `<div class="bands"><div class="overall"><b>${caught.size}/${n.keys.length}</b>details caught</div><div><b>${words}</b>words written</div></div>
+        <ul class="checks">${n.keys.map((k, i) => `<li class="${caught.has(i) ? "ok" : "no"}"><b>${caught.has(i) ? "✓" : "✗"} ${esc(k.d)}</b> <small>${esc(k.t)}${wrong[i] ? ` · ${esc(wrong[i])}` : ""}</small></li>`).join("")}</ul>
+        ${(r.wasted || []).length ? `<div class="trap"><b>Wasted words</b>${esc([...new Set(r.wasted)].join(", "))}</div>` : ""}
+        <div class="model fixbox"><b>One tip</b>${esc(r.tip || "")}</div>
+        <details><summary>What was said</summary><p>${esc(heard)}</p></details>`;
+      $("nt").readOnly = true;
+      store.history.push({ ts: Date.now(), date: today(), kind: "notes", id: n.id, caught: caught.size, of: n.keys.length, words }); save(); sync();
+      ses = null; Shared.unguard();
+      setFb(caught.size === n.keys.length ? "good" : "bad", caught.size === n.keys.length ? "Every detail caught." : `${n.keys.length - caught.size} detail${n.keys.length - caught.size > 1 ? "s" : ""} would be lost.`);
+      setAction("Another segment", true, notes);
+    }
   }
 
   addEventListener("shared:return", () => { if (!ses) home(); });
