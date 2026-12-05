@@ -22,8 +22,12 @@ window.Shared = (() => {
     }
     return { streak: run(days), done: days.has(today()), resume: okDraft(read("aieng.draft")) };
   }
-  const status = () => ({ ielts: ielts(), ai: ai() });
-  const NAME = { ielts: "IELTS", ai: "AI" }, LABEL = { ielts: "IELTS", ai: "AI Engineer" };
+  function naati() {
+    const h = read("naati.v1").history, list = Array.isArray(h) ? h.filter((x) => x && x.done && x.date <= today()) : [];
+    return { streak: run(new Set(list.map((x) => x.date))), done: list.some((x) => x.date === today()), resume: false };
+  }
+  const status = () => ({ ielts: ielts(), ai: ai(), naati: naati() });
+  const NAME = { ielts: "IELTS", ai: "AI", naati: "NAATI" }, LABEL = { ielts: "IELTS", ai: "AI Engineer", naati: "NAATI CCL" };
   function paint() {
     const s = status();
     for (const a of document.querySelectorAll(".switcher [data-app]")) {
@@ -34,7 +38,7 @@ window.Shared = (() => {
     }
   }
   const el = (k) => document.querySelector(`.switcher [data-app=${k}]`);
-  function next(me) { const k = me === "ielts" ? "ai" : "ielts", x = status()[k]; return { key: k, todo: x.resume || !x.done, label: x.resume ? "Resume AI lesson" : `Next: ${NAME[k]}` }; }
+  function next(me) { const s = status(), ks = ["ielts", "ai", "naati"].filter((k) => k !== me), k = ks.find((q) => s[q].resume || !s[q].done) || ks[0], x = s[k]; return { key: k, todo: x.resume || !x.done, label: x.resume ? "Resume AI lesson" : `Next: ${NAME[k]}` }; }
   // Waits briefly for the cloud save, then moves on. Local data is already saved by then.
   let trip = 0;
   async function go(k, saving) { const t = ++trip; await Promise.race([Promise.resolve(saving).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]); if (t !== trip) return; leaving(); location.replace(el(k).href); }
@@ -84,7 +88,7 @@ window.Shared = (() => {
   const lesson = (on) => document.body.classList.toggle("in-lesson", on);
   paint();
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
-  idle(() => { const here = document.querySelector(".switcher [aria-current]"); const other = here && here.dataset.app === "ielts" ? ["ai/", "ai/ai.css?v=10", "ai/bank.js?v=10", "ai/engine.js?v=10", "ai/store.js?v=10", "ai/app.js?v=10"] : ["../", "../curriculum.js?v=10", "../app.js?v=10"]; for (const href of other) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; document.head.append(l); } });
+  idle(() => { const here = document.querySelector(".switcher [aria-current]"); const other = here && here.dataset.app === "naati" ? ["../", "../curriculum.js?v=10", "../app.js?v=10"] : here && here.dataset.app === "ielts" ? ["ai/", "ai/ai.css?v=10", "ai/bank.js?v=10", "ai/engine.js?v=10", "ai/store.js?v=10", "ai/app.js?v=10"] : ["../", "../curriculum.js?v=10", "../app.js?v=10"]; for (const href of other) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; document.head.append(l); } });
   const settled = () => Date.now() - changed >= 400;
   return { settled, screen, okDraft, status, paint, next, go, enter, exit, unguard, lesson, focusHeading };
 })();
