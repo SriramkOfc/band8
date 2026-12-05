@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const KEY = "naati.v1", CFG = "naati.cfg", SYNC = "band8.sync", AIK = "band8.ai", FILE = "naati-progress.json", MODEL = "gemini-3.5-flash-lite";
-  const LANGS = { Tamil: "ta", Hindi: "hi", Telugu: "te", Malayalam: "ml", Kannada: "kn", Punjabi: "pa", Bengali: "bn", Gujarati: "gu", Marathi: "mr", Urdu: "ur", Nepali: "ne", Sinhala: "si", Mandarin: "zh-CN", Cantonese: "zh-HK", Vietnamese: "vi", Arabic: "ar", Korean: "ko", Japanese: "ja", Indonesian: "id", Filipino: "fil" };
+  const LANGS = { Tamil: "en-IN", Hindi: "hi", Telugu: "te", Malayalam: "ml", Kannada: "kn", Punjabi: "pa", Bengali: "bn", Gujarati: "gu", Marathi: "mr", Urdu: "ur", Nepali: "ne", Sinhala: "si", Mandarin: "zh-CN", Cantonese: "zh-HK", Vietnamese: "vi", Arabic: "ar", Korean: "ko", Japanese: "ja", Indonesian: "id", Filipino: "fil" };
   const DOMAINS = ["Health (GP visit)", "Legal (police or court)", "Immigration", "Education (parent-teacher)", "Housing (rental dispute)", "Employment (workplace issue)", "Social services (Centrelink)", "Consumer affairs (faulty product)", "Banking and finance", "Insurance claim", "Community (council services)", "Business (small business licence)"];
   const $ = (id) => document.getElementById(id);
   const app = $("app"), fb = $("feedback"), btn = $("actionBtn"), bar = $("bottombar");
@@ -92,30 +92,26 @@
     ses = null; speechSynthesis.cancel(); if (rec) stopRec();
     Shared.exit(); Shared.lesson(false); Shared.paint(); top(); setFb(null, "");
     $("progressFill").style.width = "0";
-    const c = cfg(), lang = c.lang, done = Shared.status().naati.done, last = store.history.filter((h) => h.done).slice(-5).reverse();
+    const lang = "Tamil", done = Shared.status().naati.done, last = store.history.filter((h) => h.done).slice(-5).reverse();
     const hasKey = !!read(AIK).key, n = days().length, domain = DOMAINS[n % DOMAINS.length];
     app.innerHTML = `<span class="tag">NAATI CCL · daily dialogue</span>
       <h1>${done ? "Done for today ✓" : `Day ${n + 1}: ${esc(domain)}`}</h1>
       <p class="sub">About 15 minutes. One CCL-style dialogue, ${lang ? `English and ${esc(lang)}` : "English and your language"}, in segments of up to 35 words. Listen once (one repeat allowed, like the test), then interpret aloud. The AI marks each segment for accuracy, omissions, distortions and language quality. The test pass mark is 29 of 45 per dialogue.</p>
       ${!hasKey ? `<div class="home-card warn"><b>Needs AI.</b> Add your free Gemini key on the IELTS tab (AI feedback card). This tab uses the same key.</div>` : ""}
-      <div class="home-card"><span class="tag">Your test language</span>
-        <select id="lang" class="token-in" style="margin-top:8px"><option value="">Choose…</option>${Object.keys(LANGS).map((l) => `<option ${l === lang ? "selected" : ""}>${l}</option>`).join("")}</select>
-        ${lang && !voiceFor(LANGS[lang]) ? `<p class="sub" style="margin:8px 0 0">No ${esc(lang)} voice on this device, so ${esc(lang)} segments show as text. On iPhone or Mac, add one in Settings → Accessibility → Spoken Content → Voices.</p>` : ""}</div>
       ${last.length ? `<div class="home-card"><span class="tag">Recent</span><ul class="history">${last.map((h) => `<li><span>${esc(h.date)} · ${esc(h.domain)}</span><span>${h.mark}/45 ${h.mark >= 29 ? "✓" : ""}</span></li>`).join("")}</ul></div>` : ""}
       <p class="sub">${esc(syncNote)}</p>`;
-    $("lang").onchange = (e) => { setCfg({ lang: e.target.value }); home(); };
-    setAction(done ? "Extra dialogue" : "Start", !!lang && hasKey, () => start(domain));
+    setAction(done ? "Extra dialogue" : "Start", hasKey, () => start(domain));
   }
   $("homeBtn").onclick = () => { if (!ses || confirm("Leave this dialogue? It won't be saved.")) home(); };
 
   // ---------- session ----------
   async function start(domain) {
-    const lang = cfg().lang;
+    const lang = "Tamil";
     Shared.lesson(true); Shared.enter(() => { if (ses && !confirm("Leave this dialogue? It won't be saved.")) return false; home(); }, true);
     app.innerHTML = `<span class="tag">${esc(domain)}</span><h2>Writing today's dialogue…</h2>`; setAction("Loading…", false);
     try {
       const recent = store.history.slice(-6).map((h) => h.title).join("; ");
-      const d = await ask([{ text: `Write a NAATI CCL (Credentialed Community Language) practice dialogue for the ${lang} test, domain: ${domain}, set in Australia. Two speakers: an English-speaking professional and a ${lang}-speaking client. 10 segments, strictly alternating, starting with English. Each segment 20 to 35 words, natural spoken style, with the details real CCL dialogues test: numbers, dates, names of services, conditions, a few domain terms and one idiomatic phrase. Write ${lang} segments in native script, as spoken by the community in Australia (English loanwords allowed where natural). Avoid repeating these recent scenarios: ${recent || "none"}. Return JSON {"title":"short scenario title","intro":"one-sentence scenario as NAATI reads it","segments":[{"lang":"en"|"lo","text":"..."}],"glossary":[{"en":"term","lo":"${lang} term"}]} with 6 glossary terms.` }]);
+      const d = await ask([{ text: `Write a NAATI CCL (Credentialed Community Language) practice dialogue for the ${lang} test, domain: ${domain}, set in Australia. Two speakers: an English-speaking professional and a ${lang}-speaking client. 10 segments, strictly alternating, starting with English. Each segment 20 to 35 words, natural spoken style, with the details real CCL dialogues test: numbers, dates, names of services, conditions, a few domain terms and one idiomatic phrase. Write the Tamil segments in Tanglish: everyday spoken Tamil typed in English letters (for example "Enaku rendu vaaram dhaan notice kuduthaanga"), never Tamil script, with English loanwords where Tamils in Australia would naturally use them. Avoid repeating these recent scenarios: ${recent || "none"}. Return JSON {"title":"short scenario title","intro":"one-sentence scenario as NAATI reads it","segments":[{"lang":"en"|"lo","text":"..."}],"glossary":[{"en":"term","lo":"Tamil term in Tanglish"}]} with 6 glossary terms.` }]);
       if (!Array.isArray(d.segments) || d.segments.length < 4) throw new Error("The dialogue came back malformed. Try again.");
       ses = { domain, lang, title: d.title, intro: d.intro, glossary: d.glossary || [], segs: d.segments.map((s) => ({ dir: s.lang === "en" ? "en" : "lo", src: s.text })), i: 0 };
       intro();
@@ -155,7 +151,7 @@
     setAction("Marking…", false);
     const prompt = `You are a strict NAATI CCL examiner. Source segment (${s.dir === "en" ? "English" : ses.lang}): """${s.src}"""
 The candidate interpreted it into ${to}${audio ? " in the attached audio" : `, typed as: """${$("typed").value.trim()}"""`}. ${s.plays > 1 ? "They used the one allowed repeat." : ""}
-Mark as NAATI does: accuracy of meaning first. List every omission (any detail left out, including numbers, names, qualifiers), distortion (meaning changed), and insertion (content added). Then language quality (grammar, register, naturalness in ${to}) and, for audio, delivery (hesitation, self-correction). Score 0 to 5: 5 complete and natural, 4 minor slips, 3 one meaningful omission or distortion, 2 several, 1 most meaning lost, 0 no attempt. Do not inflate. Return JSON {"heard":"what the candidate said, transcribed","score":0,"omissions":[],"distortions":[],"insertions":[],"language":"one line","fix":"one imperative line","model":"a complete natural ${to} interpretation"}`;
+Mark as NAATI does: accuracy of meaning first. List every omission (any detail left out, including numbers, names, qualifiers), distortion (meaning changed), and insertion (content added). Then language quality (grammar, register, naturalness in ${to}) and, for audio, delivery (hesitation, self-correction). Score 0 to 5: 5 complete and natural, 4 minor slips, 3 one meaningful omission or distortion, 2 several, 1 most meaning lost, 0 no attempt. Do not inflate. Whenever you write Tamil (the transcript or the model answer), write it in Tanglish (Tamil in English letters), never Tamil script. Return JSON {"heard":"what the candidate said, transcribed","score":0,"omissions":[],"distortions":[],"insertions":[],"language":"one line","fix":"one imperative line","model":"a complete natural ${to} interpretation${to === "Tamil" ? " in Tanglish" : ""}"}`;
     try {
       const r = await ask(audio ? [{ text: prompt }, { inline_data: { mime_type: "audio/wav", data: audio.b64 } }] : [{ text: prompt }]);
       Object.assign(s, { heard: r.heard, score: Math.max(0, Math.min(5, +r.score || 0)), issues: [...(r.omissions || []).map((x) => `Omitted: ${x}`), ...(r.distortions || []).map((x) => `Distorted: ${x}`), ...(r.insertions || []).map((x) => `Added: ${x}`)], fix: r.fix, typed: !audio });
