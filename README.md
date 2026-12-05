@@ -1,4 +1,4 @@
-# Band 8
+# Reps
 
 A Duolingo-style trainer for IELTS Writing Task 2, built to break the habits that keep fluent writers at Band 7.5: answering a neighbouring question, hedged theses, ideas with no causal chain, examples that don't prove anything, and template linkers.
 
