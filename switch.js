@@ -88,7 +88,7 @@ window.Shared = (() => {
   const lesson = (on) => document.body.classList.toggle("in-lesson", on);
   paint();
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
-  idle(() => { const here = document.querySelector(".switcher [aria-current]"); const other = here && here.dataset.app === "naati" ? ["../", "../curriculum.js?v=10", "../app.js?v=10"] : here && here.dataset.app === "ielts" ? ["ai/", "ai/ai.css?v=10", "ai/bank.js?v=10", "ai/engine.js?v=10", "ai/store.js?v=10", "ai/app.js?v=10"] : ["../", "../curriculum.js?v=10", "../app.js?v=10"]; for (const href of other) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; document.head.append(l); } });
+  idle(() => { const here = document.querySelector(".switcher [aria-current]"); const other = here && here.dataset.app === "naati" ? ["../", "../curriculum.js?v=10", "../app.js?v=11"] : here && here.dataset.app === "ielts" ? ["ai/", "ai/ai.css?v=10", "ai/bank.js?v=10", "ai/engine.js?v=10", "ai/store.js?v=11", "../app.js?v=11"] : ["../", "../curriculum.js?v=10", "../app.js?v=11"]; for (const href of other) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; document.head.append(l); } });
   const settled = () => Date.now() - changed >= 400;
   return { settled, screen, okDraft, status, paint, next, go, enter, exit, unguard, lesson, focusHeading };
 })();

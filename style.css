@@ -3,7 +3,7 @@
   --green-dark: #46a302;
   --green-bg: #d7ffb8;
   --red: #ff4b4b;
-  --red-dark: #ea2b2b;
+  --red-dark: #c01818;
   --red-bg: #ffdfe0;
   --blue: #1cb0f6;
   --blue-bg: #ddf4ff;
@@ -169,7 +169,7 @@ textarea[readonly] { background: #fff; }
 .scores { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14.5px; }
 .scores td { border-bottom: 1px solid var(--line); padding: 8px 6px; vertical-align: top; }
 .scores td:nth-child(2) { font-weight: 800; white-space: nowrap; }
-.scores .s0 { color: var(--red-dark); } .scores .s1 { color: #b88a00; } .scores .s2 { color: #3a7d00; }
+.scores .s0 { color: var(--red-dark); } .scores .s1 { color: #8a6700; } .scores .s2 { color: #3a7d00; }
 .bands { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
 .bands div { border: 2px solid var(--line); border-radius: 12px; text-align: center; padding: 8px 4px; font-size: 13px; }
 .bands b { display: block; font-size: 22px; }

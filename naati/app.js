@@ -53,7 +53,7 @@
   const cfg = () => read(CFG), setCfg = (p) => localStorage.setItem(CFG, JSON.stringify({ ...cfg(), ...p }));
   async function gh(path, opts = {}) {
     const s = read(SYNC);
-    const r = await fetch(`https://api.github.com${path}`, { ...opts, cache: "no-store", headers: { Authorization: `Bearer ${s.token}`, Accept: "application/vnd.github+json", ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
+    const r = await fetch(`https://api.github.com${path}`, { ...opts, cache: "no-store", headers: { Authorization: `Bearer ${s.token}`, Accept: "application/vnd.github+json", ...(opts.body ? { "Content-Type": "application/json" } : {}) } }).catch(() => { throw new Error("Could not reach GitHub. Check your connection."); });
     if (!r.ok) throw new Error(`GitHub error ${r.status}`); return r.json();
   }
   let syncNote = "";
@@ -121,9 +121,9 @@
   const top = () => { const s = Shared.status().naati; $("streak").textContent = s.streak; $("xp").textContent = store.history.reduce((n, h) => n + (h.segs || []).filter((x) => x.score != null).length, 0); };
 
   // ---------- home ----------
-  let ses = null;
+  let ses = null, epoch = 0;
   function home() {
-    ses = null; speechSynthesis.cancel(); if (rec) stopRec();
+    ses = null; epoch++; speechSynthesis.cancel(); if (rec) stopRec();
     Shared.exit(); Shared.lesson(false); Shared.paint(); top(); setFb(null, "");
     $("progressFill").style.width = "0";
     const lang = "Tamil", done = Shared.status().naati.done, last = store.history.filter((h) => h.done).slice(-5).reverse();
@@ -147,13 +147,15 @@
     const lang = "Tamil";
     Shared.lesson(true); Shared.enter(() => { if (ses && !confirm("Leave this dialogue? It won't be saved.")) return false; home(); }, true);
     app.innerHTML = `<span class="tag">${esc(domain)}</span><h2>Writing today's dialogue…</h2>`; setAction("Loading…", false);
+    const me = epoch;
     try {
       const recent = store.history.slice(-6).map((h) => h.title).join("; ");
       const d = await ask([{ text: `Write a NAATI CCL (Credentialed Community Language) practice dialogue for the ${lang} test, domain: ${domain}, set in Australia, matching the real test in format and difficulty. Two speakers: an English-speaking professional (for example a GP, nurse, police officer, solicitor, case officer, teacher, real estate agent, employer or bank officer) and a ${lang}-speaking member of the public. 12 segments, strictly alternating, starting with English (6 English, 6 ${lang}). Each segment 22 to 35 words and never more than 35; the whole dialogue 300 to 350 words. Natural spoken style with one clear purpose, where each segment adds new information and the ${lang} speaker answers what was just asked. Pack in what CCL markers check: exact numbers, dates, times, dollar amounts, durations, frequencies, names of people, places and services, negatives (not, never, unless), conditions and qualifiers (only, at least, about), short lists of 2 or 3 items, 3 or 4 domain terms, and one common English idiom in an English segment. Use realistic Australian details: real agencies and documents (Medicare, Centrelink, Services Australia, NCAT, Fair Work, Home Affairs, NDIS, Legal Aid), Australian spelling, AUD amounts, Sydney or NSW place names and Australian dates (12 March, Term 2). Write the ${lang} segments in Tamil script, in the formal, polite register a professional NAATI interpreter uses: standard written-formal Tamil vocabulary with full verb endings (செய்கிறேன், not செய்றேன்), respectful forms (நீங்கள், உங்கள்), no slang, no casual contractions, no Tanglish, wording that Sri Lankan and Indian Tamils both understand, and the proper Tamil term for domain words, keeping the English only for names Tamils in Australia always use (Medicare, Centrelink, NDIS). Count words before answering. Avoid repeating these recent scenarios: ${recent || "none"}. Return JSON {"title":"short scenario title","intro":"one-sentence scenario as NAATI reads it","segments":[{"lang":"en"|"lo","text":"..."}],"glossary":[{"en":"term","lo":"formal Tamil term in Tamil script"}]} with 6 glossary terms.` }]);
+      if (me !== epoch) return;
       if (!Array.isArray(d.segments) || d.segments.length < 4) throw new Error("The dialogue came back malformed. Try again.");
       ses = { domain, lang, title: d.title, intro: d.intro, glossary: (d.glossary || []).map((g) => ({ en: g.en, lo: tanglish(g.lo) })), segs: d.segments.map((s) => s.lang === "en" ? { dir: "en", src: s.text } : { dir: "lo", src: tanglish(s.text), ta: s.text }), i: 0 };
       intro();
-    } catch (e) { app.innerHTML = `<p class="sync-note bad">${esc(e.message)}</p>`; setAction("Try again", true, () => start(domain)); }
+    } catch (e) { if (me !== epoch) return; app.innerHTML = `<p class="sync-note bad">${esc(e.message)}</p>`; setAction("Try again", true, () => start(domain)); }
   }
   function intro() {
     app.innerHTML = `<span class="tag">${esc(ses.domain)}</span><h1>${esc(ses.title)}</h1><div class="prompt">${esc(ses.intro)}</div>
@@ -170,8 +172,8 @@
       <div class="row"><button class="secondary" id="play">▶ Play</button><button class="secondary" id="peek">${voice ? "Show text" : "Text (no voice)"}</button></div>
       <div id="srcBox" class="prompt" style="margin-top:12px;${s.peek ? "" : "display:none"}">${esc(s.src)}</div>
       <div class="row"><button class="secondary" id="recBtn">🎙 Record answer</button><button class="secondary" id="typeBtn">Type instead</button></div>
-      <p class="sub" id="recNote"></p><textarea id="typed" rows="3" style="display:none" placeholder="Type your interpretation"></textarea><div id="out"></div>`;
-    const play = async () => { if (s.plays >= 2) return; s.plays++; $("play").disabled = true; await speak(s.src, code); $("play").disabled = s.plays >= 2; $("play").textContent = s.plays >= 2 ? "No more repeats" : "↻ Repeat (once)"; };
+      <p class="sub" id="recNote"></p><textarea id="typed" rows="3" style="display:none" placeholder="Type your interpretation" aria-label="Your interpretation"></textarea><div id="out"></div>`;
+    const play = async () => { const b = $("play"); if (!b || s.plays >= 2) return; s.plays++; b.disabled = true; await speak(s.src, code); b.disabled = s.plays >= 2; b.textContent = s.plays >= 2 ? "No more repeats" : "↻ Repeat (once)"; };
     $("play").onclick = play;
     $("peek").onclick = () => { s.peek = true; $("srcBox").style.display = ""; };
     $("typeBtn").onclick = () => { $("typed").style.display = ""; $("typed").focus(); $("typed").oninput = () => setAction("Mark it", $("typed").value.trim().length > 3, () => mark(null)); };
@@ -187,11 +189,13 @@
   async function mark(audio) {
     const s = ses.segs[ses.i], to = s.dir === "en" ? ses.lang : "English";
     setAction("Marking…", false);
+    const me = epoch;
     const prompt = `You are a strict NAATI CCL examiner. Source segment (${s.dir === "en" ? "English" : ses.lang}): """${s.ta || s.src}"""
 The candidate interpreted it into ${to}${audio ? " in the attached audio" : `, typed as: """${$("typed").value.trim()}"""`}. ${s.plays > 1 ? "They used the one allowed repeat." : ""}
 Mark against NAATI's CCL criteria in this order. 1 Accuracy of meaning: list every omission (any detail left out, including numbers, dates, names, negatives, qualifiers such as only, about, at least, and items of a list), distortion (meaning changed, including a wrong number, unit, date, tense or who did what), and insertion (content added, including the candidate's own explanation). 2 Quality of language: grammar, idiom and natural phrasing in ${to}; word-for-word calques that a native speaker would not say; English words left in when a common ${to} word exists (well-known names such as Medicare or Centrelink are fine). 3 Register: polite and appropriate to a professional setting (நீங்கள், respectful verb forms); everyday spoken Tamil is acceptable if polite and clear, but slang, நீ forms or rude tone are errors. 4 Delivery, for audio only: long pauses, false starts, repeated self-corrections, unfinished sentences. Score 0 to 5: 5 every detail kept, nothing changed or added, natural and well delivered; 4 complete meaning with only minor language or delivery slips; 3 one meaningful omission or distortion (a single wrong or missing number, date, name, negative or condition is meaningful), or several language errors; 2 two or more meaningful errors; 1 most of the meaning lost; 0 no attempt, wrong language or only fragments. A segment the real test would penalise for meaning can never score above 3. When unsure between two scores, give the lower. Do not reward effort or partial recall, and do not inflate. Whenever you write Tamil (the transcript or the model answer), use Tamil script in the formal register. Return JSON {"heard":"what the candidate said, transcribed","score":0,"omissions":[],"distortions":[],"insertions":[],"language":"one line","fix":"one imperative line","model":"a complete natural ${to} interpretation${to === "Tamil" ? " in formal Tamil" : ""}"}`;
     try {
       const r = await ask(audio ? [{ text: prompt }, { inline_data: { mime_type: "audio/wav", data: audio.b64 } }] : [{ text: prompt }]);
+      if (me !== epoch) return;
       r.heard = tanglish(r.heard); r.model = tanglish(r.model);
       Object.assign(s, { heard: r.heard, score: Math.max(0, Math.min(5, +r.score || 0)), issues: [...(r.omissions || []).map((x) => `Omitted: ${x}`), ...(r.distortions || []).map((x) => `Distorted: ${x}`), ...(r.insertions || []).map((x) => `Added: ${x}`)], fix: r.fix, typed: !audio });
       delete s.audio;
@@ -204,7 +208,7 @@ Mark against NAATI's CCL criteria in this order. 1 Accuracy of meaning: list eve
         <details><summary>Model interpretation</summary><p>${esc(r.model || "")}</p></details>`;
       setFb(s.score >= 4 ? "good" : "bad", s.score >= 4 ? "Good segment." : "Meaning lost. Read the fix.", s.peek ? "You saw the text this time. In the test you only hear it." : "");
       setAction(ses.i + 1 < ses.segs.length ? "Next segment" : "Finish", true, () => { ses.i++; ses.i < ses.segs.length ? seg() : finish(); });
-    } catch (e) { setFb("bad", e.message); setAction("Try again", true, () => mark(audio)); }
+    } catch (e) { if (me !== epoch) return; setFb("bad", e.message); setAction("Try again", true, () => mark(audio)); }
   }
   async function finish() {
     const scored = ses.segs.filter((s) => s.score != null), avg = scored.reduce((n, s) => n + s.score, 0) / Math.max(1, scored.length);
@@ -275,9 +279,10 @@ Mark against NAATI's CCL criteria in this order. 1 Accuracy of meaning: list eve
       <h2>Play it once and note only the details</h2>
       <div class="trap"><b>Method</b>Digits for every number, date, dose and amount (3x/d, 15/3, $60/wk). First 3 or 4 letters of names (Centr). ✗ for not or never. "if" and "unless" as is. → then, ↑ ↓ more or less, ? asked, b/c because. One detail per line. Never write the, is or that.</div>
       <div class="row"><button class="secondary" id="play">▶ Play once</button></div>
-      <textarea id="nt" rows="8" placeholder="Your notes, one detail per line" style="margin-top:12px"></textarea><div id="out"></div>`;
+      <textarea id="nt" rows="8" placeholder="Your notes, one detail per line" aria-label="Your notes" style="margin-top:12px"></textarea><div id="out"></div>`;
     let played = false;
-    $("play").onclick = async () => { if (played) return; played = true; $("play").disabled = true; $("play").textContent = "Playing…"; await speak(heard, n.lang === "ta" ? LANGS.Tamil : "en-AU"); $("play").textContent = "Played"; setAction("Check my notes", true, check); };
+    const me = epoch;
+    $("play").onclick = async () => { const b = $("play"); if (played) return; played = true; b.disabled = true; b.textContent = "Playing…"; await speak(heard, n.lang === "ta" ? LANGS.Tamil : "en-AU"); if (me !== epoch || !b.isConnected) return; b.textContent = "Played"; setAction("Check my notes", true, check); };
     $("nt").focus({ preventScroll: true });
     setAction("Check my notes", false);
     async function check() {
@@ -287,6 +292,7 @@ Mark against NAATI's CCL criteria in this order. 1 Accuracy of meaning: list eve
       if (read(AIK).key) {
         try { r = await ask([{ text: `You check interpreter notes for a NAATI CCL candidate. The segment (${n.lang === "ta" ? "Tamil" : "English"}): """${n.text}"""\nKey details that must survive:\n${n.keys.map((k, i) => `${i}. ${k.d} (${k.t})`).join("\n")}\nThe candidate's notes:\n"""${text}"""\nBe strict. A key detail counts as caught only if the notes would let them recall it exactly; abbreviations and symbols are fine. Numbers, dates, times, amounts, percentages, durations and frequencies are caught only if the exact value is written (in digits or words) with its unit and relation: 15 for 50, 418 for 481, 3 for 13, the wrong month, a missing "a week", "per hour" or "at least", or one end of a range missing means NOT caught, and the key goes in "wrong" with the reason. A negative is caught only if the notes mark it (✗, no, not). A list is caught only if every item is there. A condition is caught only if the "if" or "unless" link is shown. Never give credit for a detail the candidate could only guess. List words in the notes that carry nothing a memory would drop (articles, filler, words copied from the obvious context). Return JSON {"caught":[indices],"wrong":[{"i":0,"why":"..."}],"wasted":["..."],"tip":"one imperative line"}` }]); } catch (e) { r = null; }
       }
+      if (me !== epoch || !$("nt")) return;
       if (!r) { const low = text.toLowerCase(); r = { caught: n.keys.map((k, i) => ((k.d.match(/[\w$%]+/g) || []).some((w) => w.length > 1 && low.includes(w.toLowerCase())) ? i : -1)).filter((i) => i >= 0), wasted: (text.match(/\b(the|a|an|is|are|was|that|and|to|of)\b/gi) || []), tip: "Without AI this check is rough: compare your notes with the list yourself.", rough: true }; }
       const caught = new Set(r.caught || []), wrong = {}; (r.wrong || []).forEach((w) => (wrong[w.i] = w.why));
       $("out").innerHTML = `<div class="bands"><div class="overall"><b>${caught.size}/${n.keys.length}</b>details caught</div><div><b>${words}</b>words written</div></div>

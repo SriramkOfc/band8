@@ -310,7 +310,7 @@
     });
     if (!res.ok) throw new Error(res.status === 401 ? "Token rejected (expired or wrong)" : res.status === 404 ? "Gist not found, or the token lacks gist access" : `GitHub error ${res.status}`);
     return await res.json();
-    } catch (e) { throw e.name === "AbortError" ? new Error("GitHub took too long") : e; }
+    } catch (e) { throw e.name === "AbortError" ? new Error("GitHub took too long") : e instanceof TypeError ? new Error("Could not reach GitHub. Check your connection.") : e; }
     finally { clearTimeout(lim); }
   }
   function merge(a, b) {
@@ -471,7 +471,7 @@
     const c = aiCfg();
     if (!c.key) return `<span class="tag">🤖 AI feedback</span>
       <p class="sub" style="margin:6px 0 10px">Free with Google Gemini. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Create an API key in Google AI Studio</a>, then paste it here once per device. It stays in this browser, is sent only to Google, and is never synced to your gist.</p>
-      <input id="aiKeyIn" type="password" autocomplete="off" placeholder="Paste Gemini API key" class="token-in">
+      <input id="aiKeyIn" type="password" autocomplete="off" placeholder="Paste Gemini API key" class="token-in" aria-label="Gemini API key">
       <div class="row" style="margin-top:10px"><button class="secondary" id="aiSaveBtn">Save key</button></div>`;
     return `<span class="tag">🤖 AI feedback</span>
       <p class="sync-note">On (${esc(c.model || DEFAULT_MODEL)})</p>
@@ -482,7 +482,7 @@
     if (!c.token || !c.gistId) return `<span class="tag">☁️ Cloud sync</span>
       <p class="sub" style="margin:6px 0 10px">Save progress to a private gist so it follows you across devices.
       <a href="https://github.com/settings/tokens/new?scopes=gist&description=Band%208%20sync" target="_blank" rel="noopener">Create a token with only "gist" ticked</a>, then paste it here once per device.</p>
-      <input id="tokenIn" type="password" autocomplete="off" placeholder="Paste GitHub token" class="token-in">
+      <input id="tokenIn" type="password" autocomplete="off" placeholder="Paste GitHub token" class="token-in" aria-label="GitHub token">
       <div class="row" style="margin-top:10px"><button class="secondary" id="connectBtn">Connect</button></div>
       ${syncState === "syncing" ? `<p class="sync-note">Connecting…</p>` : syncState === "error" ? `<p class="sync-note bad">${esc(syncError)}</p>` : ""}`;
     const when = c.lastSync ? new Date(c.lastSync).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "not yet";
@@ -632,7 +632,7 @@
       : `${r0.minutes || 40} minutes, ${r0.minWords || 250} to ${r0.maxWords || 300} words. Plan for 5 minutes, proofread for 3. Don't look anything up.`;
     app.innerHTML = `${head}<p class="sub">${esc(hint)}</p>
       ${essay ? `<div class="essay-meta"><span id="clock">${r0.minutes || 40}:00</span><span id="wc">0 words</span></div>` : ""}
-      <textarea id="txt" rows="${essay ? 18 : ref === "plan" ? 9 : 3}" placeholder="Write here…"></textarea>
+      <textarea id="txt" aria-label="Your answer" rows="${essay ? 18 : ref === "plan" ? 9 : 3}" placeholder="Write here…"></textarea>
       <div id="out"></div>`;
     const ta = $("txt");
     let t0 = Date.now();
@@ -799,7 +799,7 @@
       $("finHome").onclick = goHome;
       setAction(nx.label, true, () => { setAction("Saving…", false); Shared.go(nx.key, saving); });
     } else {
-      setFeedback("good", "Both done today 🔥", syncCfg().gistId ? "Syncing to your gist." : "");
+      setFeedback("good", "All done today 🔥", syncCfg().gistId ? "Syncing to your gist." : "");
       setAction("Home", true, goHome);
     }
     Shared.focusHeading();
