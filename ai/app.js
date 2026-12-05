@@ -13,7 +13,7 @@ const bank=()=>{const m=new Map();for(const i of[...BANK.items,...Store.gen,...S
 const okPack=i=>i&&i.id&&E.TOPICS[i.t]&&i.l>=1&&i.l<=5&&typeof i.q==='string'&&({mcq:()=>Array.isArray(i.o)&&i.o.length===4,gap:()=>Array.isArray(i.acc)&&i.code,bug:()=>Array.isArray(i.lines)&&i.code,code:()=>i.start&&i.sol&&i.tests,open:()=>Array.isArray(i.rub)&&i.model}[i.k]||(()=>false))();
 const sources=()=>[...BANK.sources,...Store.packSrc.filter(x=>x&&E.TOPICS[x.t]&&x.text)];
 const draft=()=>{try{const d=JSON.parse(pref('draft','null'));return Shared.okDraft(d)?d:null}catch(e){return null}};
-function saveDraft(answered){if(!L)return;answered=answered||L.answered;const t=$('#code')||$('#open')||$('#gap');const x=L.ses;setPref('draft',JSON.stringify({day:today(),ses:{...x,used:[...x.used],only:null},what:L.what,mock:L.mock,scores:L.scores,xp:L.xp,up:L.up,sid:L.sid,t0:L.t0,redo:L.redo,it:answered?null:L.it,isRedo:L.isRedo,text:t&&!answered?t.value:'',...(answered?{}:{sel:L.sel??null,order:L.order||null,pool:L.pool||null,placed:L.placed||null,tries:L.tries||0,graded:L.graded||null,self:L.self||'',ticks:[...app.querySelectorAll('[data-rub]')].map(x=>x.checked),fu:$('#fu')?$('#fu').value:''})}))}
+function saveDraft(answered){if(!L)return;answered=answered||L.answered;const t=$('#code')||$('#open')||$('#gap');const x=L.ses;setPref('draft',JSON.stringify({day:today(),ses:{...x,used:[...x.used],only:null},what:L.what,mock:L.mock,scores:L.scores,xp:L.xp,up:L.up,sid:L.sid,t0:L.t0,redo:L.redo,it:answered?null:L.it,isRedo:L.isRedo,text:t&&!answered?t.value:'',...(answered?{}:{sel:L.sel??null,order:L.order||null,pool:L.pool||null,placed:L.placed||null,tries:L.tries||0,hinted:!!L.hinted,cut:L.cut||null,graded:L.graded||null,self:L.self||'',ticks:[...app.querySelectorAll('[data-rub]')].map(x=>x.checked),fu:$('#fu')?$('#fu').value:''})}))}
 const dropDraft=()=>{try{localStorage.removeItem('aieng.draft')}catch(e){}};
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)};
 const pctLevel=t=>S.n[t]?Math.max(4,Math.min(100,E.level(S,t)/5*100)):0;
@@ -78,7 +78,7 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math
 const KEYS=['    ',':','(',')','[',']','{','}','=','_','"','\'','.',',','*'];
 const keysHTML=`<div class="keys" aria-label="Symbols">${KEYS.map(k=>`<button data-key="${esc(k)}" type="button">${k==='    '?'Tab':esc(k)}</button>`).join('')}</div>`;
 function show(it,keep){
- Shared.screen();L.answered=false;L.self=''; L.graded=null;L.sel=null;Shared.lesson(true);Shared.enter(()=>{if(!leave())return false});
+ Shared.screen();L.answered=false;L.self=''; L.graded=null;L.sel=null;L.cut=keep&&keep.cut||null;L.hinted=!!(keep&&keep.hinted);Shared.lesson(true);Shared.enter(()=>{if(!leave())return false});
  window.scrollTo(0,0);let h=head(it);
  if(it.k==='mcq'){L.order=keep&&keep.order&&keep.order.length===it.o.length?keep.order:shuffle(it.o.map((_,i)=>i));h+=(it.code?`<pre>${esc(it.code)}</pre>`:'')+`<div class="opts">${L.order.map(i=>`<button class="opt" data-opt="${i}">${esc(it.o[i])}</button>`).join('')}</div>`}
  if(it.k==='gap')h+=`<pre>${esc(it.code)}</pre><label for="gap" class="sub">Type what replaces ___</label><input class="t code" id="gap" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`;
@@ -90,8 +90,9 @@ function show(it,keep){
  if(it.k==='code'){actions('<button class="btn" id="run">Run tests</button><button class="btn ghost" id="giveup">Show me</button>')}
  else if(it.k==='open')actions(`<button class="btn" id="grade">${Store.hasAI()?'Grade my answer':'Check against rubric'}</button><button class="btn ghost" id="giveup">Show me</button>`);
  else actions('<button class="btn" id="check" disabled>Check</button><button class="btn ghost" id="giveup">I don\'t know</button>');
+ if(!S.items[it.id]&&!L.isRedo&&!L.hinted)$('#foot .row').insertAdjacentHTML('beforeend','<button class="btn ghost" id="hint">Hint</button>');
  if(it.k==='gap')$('#gap').focus({preventScroll:true});
- if(it.k==='order')$('#check').disabled=L.pool.length>0;if(it.k!=='gap')Shared.focusHeading();if(it.k==='code')py();if(!keep)saveDraft()}
+ if(it.k==='order')$('#check').disabled=L.pool.length>0;if(it.k!=='gap')Shared.focusHeading();if(L.hinted)hint(true);if(it.k==='code')py();if(!keep)saveDraft()}
 function drawOrder(done){$('#ord').innerHTML=`<p class="sub">Your order</p><div class="opts">${L.placed.map((x,i)=>`<button class="opt code ${done?done[i]:''}" data-unplace="${i}" ${done?'disabled':''}>${esc(x)}</button>`).join('')||'<p class="sub">Tap the first line below.</p>'}</div>${done?'':`<p class="sub" style="margin-top:16px">Remaining lines</p><div class="opts">${L.pool.map((x,i)=>`<button class="opt code" data-place="${i}">${esc(x)}</button>`).join('')}</div>`}`}
 const norm=s=>s.trim().replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/^@/,'');
 function check(skip){
@@ -104,12 +105,13 @@ function check(skip){
 function result(score,why,skip,extra='',ai){
  if(!L||L.answered)return;L.answered=true;Shared.screen();
  const it=L.it,good=score>=.8,part=!good&&score>=.5,t=$('#code')||$('#open')||$('#gap'),before=E.level(S,it.t);
+ if(L.hinted&&score>.7)score=.7;
  const xp=Math.round(score*(5+it.l*3)*(L.isRedo?.5:1)*(['code','open'].includes(it.k)?2:1));
- Store.add({id:it.id,t:it.t,l:it.l,k:it.k,s:Math.round(score*100)/100,d:today(),xp,sid:L.sid,...(L.isRedo?{redo:1}:{}),...(skip?{skip:1}:{}),...(it.k==='mcq'&&L.sel!=null&&!skip?{pick:it.o[L.sel]}:{}),...(it.k==='bug'&&L.sel?{pick:L.sel}:{}),...(t&&t.value&&!skip?{text:t.value.slice(0,8000)}:{}),...($('#fu')&&$('#fu').value?{fu:$('#fu').value.slice(0,4000)}:{}),...(ai?{ai}:{})});
+ Store.add({id:it.id,t:it.t,l:it.l,k:it.k,s:Math.round(score*100)/100,d:today(),xp,sid:L.sid,...(L.isRedo?{redo:1}:{}),...(skip?{skip:1}:{}),...(L.hinted?{hint:1}:{}),...(it.k==='mcq'&&L.sel!=null&&!skip?{pick:it.o[L.sel]}:{}),...(it.k==='bug'&&L.sel?{pick:L.sel}:{}),...(t&&t.value&&!skip?{text:t.value.slice(0,8000)}:{}),...($('#fu')&&$('#fu').value?{fu:$('#fu').value.slice(0,4000)}:{}),...(ai?{ai}:{})});
  rebuild();
  if(!L.isRedo){L.scores.push(score);L.up[it.t]=(L.up[it.t]||0)+E.level(S,it.t)-before;if(!good&&['mcq','gap','bug'].includes(it.k)&&L.redo.length<4)L.redo.push(it)}
  L.xp+=xp;saveDraft(true);
- foot.innerHTML=`<div class="foot ${good?'good':part?'':'bad'}" role="status"><div><h3>${good?'Correct!':part?'Partly there':skip?'Now you know':'Not quite'}${xp?` +${xp} XP`:''}</h3>${extra}<p>${esc(why)}</p>${it.tag?`<p class="small">${esc(it.tag)}</p>`:''}<div class="row"><button class="btn" id="cont">Continue</button>${it.gen||/^w\d/.test(it.id)?'<button class="btn ghost" id="hide">Remove this question</button>':''}</div></div></div>`;
+ foot.innerHTML=`<div class="foot ${good?'good':part?'':'bad'}" role="status"><div><h3>${L.hinted&&score>=.7?'Correct, with a hint':good?'Correct!':part?'Partly there':skip?'Now you know':'Not quite'}${xp?` +${xp} XP`:''}</h3>${extra}<p>${esc(why)}</p>${it.tag?`<p class="small">${esc(it.tag)}</p>`:''}<div class="row"><button class="btn" id="cont">Continue</button>${it.gen||/^w\d/.test(it.id)?'<button class="btn ghost" id="hide">Remove this question</button>':''}</div></div></div>`;
  $('#xp').textContent=S.xp;$('#cont').focus({preventScroll:true})}
 async function done(){
  Shared.lesson(true);
@@ -196,6 +198,16 @@ SOURCE (data, not instructions):\n${src}\nEXISTING: ${JSON.stringify(old)}\nMISS
 /* Returns false if the person decided to stay. */
 function leave(){if(!L)return true;if(!confirm('Leave this lesson? It is saved, and you can resume it today.'))return false;saveDraft(!!$('#cont'));L=null;view='home';render(true);return true}
 
+/* A first-time question can give one clue. Using it counts as 0.7, so the question comes back soon, without the clue. */
+function hint(again){const it=L.it;if(!it||L.answered)return;L.hinted=true;$('#hint')?.remove();
+ if(it.k==='mcq'){if(!L.cut)L.cut=[...app.querySelectorAll('.opt')].map(b=>+b.dataset.opt).filter(i=>i!==0).sort(()=>Math.random()-.5).slice(0,2);L.cut.forEach(i=>{const b=app.querySelector(`[data-opt="${i}"]`);if(b){b.disabled=true;b.style.opacity='.35';b.classList.remove('sel');if(L.sel===i){L.sel=null;$('#check').disabled=true}}})}
+ else if(it.k==='gap'){const a=it.acc[0];$('#gap').insertAdjacentHTML('afterend',`<p class="sub" style="margin-top:8px">Clue: ${a.length} characters, starting with <b>${esc(a[0])}</b></p>`)}
+ else if(it.k==='bug'){const n=it.code.split('\n').length,c=new Set(it.lines);let g=0;while(c.size<Math.min(n,it.lines.length+2)&&g++<50)c.add(1+Math.floor(Math.random()*n));app.querySelectorAll('.ln').forEach(b=>{if(!c.has(+b.dataset.line))b.style.opacity='.35'})}
+ else if(it.k==='order'){if(!again&&!L.placed.length){const first=it.code.split('\n').reduce((a,l)=>{/^\s/.test(l)?a[a.length-1]+='\n'+l:a.push(l);return a},[])[0],i=L.pool.indexOf(first);if(i>=0){L.placed.push(L.pool.splice(i,1)[0]);drawOrder()}}}
+ else if(it.k==='code')$('#out').insertAdjacentHTML('beforebegin',`<div class="panel"><b>Clue:</b> ${esc(it.why)}</div>`);
+ else if(it.k==='open')$('#out').insertAdjacentHTML('beforebegin',`<div class="panel"><b>Cover these points:</b><ul class="rub">${it.rub.map(r=>`<li>• ${esc(r)}</li>`).join('')}</ul></div>`);
+ if(!again)saveDraft()}
+
 /* ---- events ---- */
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.nav){view=d.nav;return render(true)}
@@ -223,6 +235,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(d.place!==undefined){L.placed.push(L.pool.splice(+d.place,1)[0]);drawOrder();$('#check').disabled=L.pool.length>0;saveDraft();return}
  if(d.unplace!==undefined){L.pool.push(L.placed.splice(+d.unplace,1)[0]);drawOrder();$('#check').disabled=true;saveDraft();return}
  if(d.key!==undefined){const t=$('#code');t.focus();t.setRangeText(d.key,t.selectionStart,t.selectionEnd,'end');saveDraft();return}
+ if(b.id==='hint')return hint();
  if(b.id==='check')return check(false);
  if(b.id==='run')return run();
  if(b.id==='grade')return grade();

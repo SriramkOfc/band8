@@ -2,7 +2,7 @@
 const E=(()=>{
 const TOPICS={py:['Python',3],prod:['Production Python',4],algo:['Algorithms',2],llm:['LLMs and prompting',3],rag:['RAG',5],agent:['Agents, LangGraph',5],mcp:['MCP',3],eval:['Evals',4],infer:['Inference',3],api:['APIs, SQL, Docker',3],test:['Testing',2],sec:['AI security',3],arch:['Architecture',4],ml:['Classical ML',1]};
 const SECS={mcq:45,gap:30,bug:60,order:60,code:210,open:240};
-const START=1.6,BOX=[1,3,7,16,35];
+const START=1.0,BOX=[1,3,7,16,35];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const fresh=()=>({v:1,r:{},n:{},items:{},hot:0,xp:0,days:{},lessons:0,log:[],updated:0});
 const keys=Object.keys(TOPICS);
@@ -37,7 +37,7 @@ function next(S,bank,ses,today,rnd=Math.random){
  const deep=ses.count>=3&&!ses.kinds.code&&!ses.kinds.open;
  for(const i of cand){
   const r=level(S,i.t),rec=S.items[i.id];
-  let s=-Math.abs(i.l-clamp(r,1,5))*2.2;
+  let s=-Math.abs(i.l-clamp(r-.25,1,5))*2.2;if(r<2&&(i.k==='code'||i.k==='open'))s-=3;
   s+=TOPICS[i.t][1]*.18+clamp(all-r,-1,1.5)*.5-(S.n[i.t]||0)*.015;
   s-=(ses.topics[i.t]||0)*.9+(i.t===ses.lastT?1:0);
   if(rec)s-=rec.due>today?4:0;else s+=.6;
