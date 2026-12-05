@@ -12,6 +12,38 @@
   const z = (n) => String(n).padStart(2, "0");
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 
+
+  // Formal Tamil script -> consistent Tanglish (fixed rules, so spelling never drifts)
+  const TV = { "அ": "a", "ஆ": "aa", "இ": "i", "ஈ": "ee", "உ": "u", "ஊ": "oo", "எ": "e", "ஏ": "e", "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au", "ஃ": "h" };
+  const TS = { "ா": "aa", "ி": "i", "ீ": "ee", "ு": "u", "ூ": "oo", "ெ": "e", "ே": "e", "ை": "ai", "ொ": "o", "ோ": "o", "ௌ": "au" };
+  const TC = { "க": "k", "ங": "n", "ச": "s", "ஞ": "nj", "ட": "d", "ண": "n", "த": "th", "ந": "n", "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l", "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h" };
+  function tanglish(t) {
+    const a = [...String(t || "").normalize("NFC")], out = [];
+    for (let i = 0; i < a.length; i++) {
+      const c = a[i];
+      if (TV[c]) { out.push(TV[c]); continue; }
+      if (!TC[c]) { out.push(c); continue; }
+      const prev = a[i - 1], prevC = a[i - 2], next = a[i + 1], dead = prev === "்";
+      const vowelBefore = next !== "்" && prev && (TS[prev] || TV[prev] || TC[prev]);
+      let r = TC[c];
+      if (c === "க" && dead && prevC === "ங") r = "g";
+      else if (c === "க" && vowelBefore) r = "g";
+      else if (c === "ச" && dead && (prevC === "ச" || prevC === "ஞ")) r = "ch";
+      else if (c === "ச" && next === "்" && a[i + 2] === "ச") r = "c";
+      else if (c === "ட" && dead && prevC === "ட") r = "t";
+      else if (c === "ட" && next === "்" && a[i + 2] === "ட") r = "t";
+      else if (c === "ற" && dead && prevC === "ற") r = "r";
+      else if (c === "ற" && next === "்" && a[i + 2] === "ற") r = "t";
+      else if (c === "த" && dead && prevC === "ந") r = "dh";
+      else if (c === "த" && vowelBefore) r = "dh";
+      else if (c === "ப" && dead && prevC === "ம") r = "b";
+      if (next === "்") { out.push(r); i++; }
+      else if (TS[next]) { out.push(r + TS[next]); i++; }
+      else out.push(r + "a");
+    }
+    return out.join("");
+  }
+
   // ---------- store + sync ----------
   let store = read(KEY); if (!Array.isArray(store.history)) store = { version: 1, history: [] };
   const merge = (a, b) => { const m = new Map(); [...(a.history || []), ...(b.history || [])].forEach((h) => h && h.ts && m.set(h.ts, h)); return { version: 1, history: [...m.values()].sort((x, y) => x.ts - y.ts) }; };
@@ -111,9 +143,9 @@
     app.innerHTML = `<span class="tag">${esc(domain)}</span><h2>Writing today's dialogue…</h2>`; setAction("Loading…", false);
     try {
       const recent = store.history.slice(-6).map((h) => h.title).join("; ");
-      const d = await ask([{ text: `Write a NAATI CCL (Credentialed Community Language) practice dialogue for the ${lang} test, domain: ${domain}, set in Australia. Two speakers: an English-speaking professional and a ${lang}-speaking client. 10 segments, strictly alternating, starting with English. Each segment 20 to 35 words, natural spoken style, with the details real CCL dialogues test: numbers, dates, names of services, conditions, a few domain terms and one idiomatic phrase. Write the Tamil segments in Tanglish: everyday spoken Tamil typed in English letters (for example "Enaku rendu vaaram dhaan notice kuduthaanga"), never Tamil script, with English loanwords where Tamils in Australia would naturally use them. Avoid repeating these recent scenarios: ${recent || "none"}. Return JSON {"title":"short scenario title","intro":"one-sentence scenario as NAATI reads it","segments":[{"lang":"en"|"lo","text":"..."}],"glossary":[{"en":"term","lo":"Tamil term in Tanglish"}]} with 6 glossary terms.` }]);
+      const d = await ask([{ text: `Write a NAATI CCL (Credentialed Community Language) practice dialogue for the ${lang} test, domain: ${domain}, set in Australia. Two speakers: an English-speaking professional and a ${lang}-speaking client. 10 segments, strictly alternating, starting with English. Each segment 20 to 35 words, natural spoken style, with the details real CCL dialogues test: numbers, dates, names of services, conditions, a few domain terms and one idiomatic phrase. Write the Tamil segments in Tamil script, in the formal, polite register a professional NAATI interpreter uses: standard Tamil vocabulary, respectful forms (நீங்கள், உங்கள்), no slang or casual contractions, and the proper Tamil term for domain words, with the English word only where Tamils in Australia always use it (Medicare, Centrelink). Avoid repeating these recent scenarios: ${recent || "none"}. Return JSON {"title":"short scenario title","intro":"one-sentence scenario as NAATI reads it","segments":[{"lang":"en"|"lo","text":"..."}],"glossary":[{"en":"term","lo":"formal Tamil term in Tamil script"}]} with 6 glossary terms.` }]);
       if (!Array.isArray(d.segments) || d.segments.length < 4) throw new Error("The dialogue came back malformed. Try again.");
-      ses = { domain, lang, title: d.title, intro: d.intro, glossary: d.glossary || [], segs: d.segments.map((s) => ({ dir: s.lang === "en" ? "en" : "lo", src: s.text })), i: 0 };
+      ses = { domain, lang, title: d.title, intro: d.intro, glossary: (d.glossary || []).map((g) => ({ en: g.en, lo: tanglish(g.lo) })), segs: d.segments.map((s) => s.lang === "en" ? { dir: "en", src: s.text } : { dir: "lo", src: tanglish(s.text), ta: s.text }), i: 0 };
       intro();
     } catch (e) { app.innerHTML = `<p class="sync-note bad">${esc(e.message)}</p>`; setAction("Try again", true, () => start(domain)); }
   }
@@ -149,11 +181,12 @@
   async function mark(audio) {
     const s = ses.segs[ses.i], to = s.dir === "en" ? ses.lang : "English";
     setAction("Marking…", false);
-    const prompt = `You are a strict NAATI CCL examiner. Source segment (${s.dir === "en" ? "English" : ses.lang}): """${s.src}"""
+    const prompt = `You are a strict NAATI CCL examiner. Source segment (${s.dir === "en" ? "English" : ses.lang}): """${s.ta || s.src}"""
 The candidate interpreted it into ${to}${audio ? " in the attached audio" : `, typed as: """${$("typed").value.trim()}"""`}. ${s.plays > 1 ? "They used the one allowed repeat." : ""}
-Mark as NAATI does: accuracy of meaning first. List every omission (any detail left out, including numbers, names, qualifiers), distortion (meaning changed), and insertion (content added). Then language quality (grammar, register, naturalness in ${to}) and, for audio, delivery (hesitation, self-correction). Score 0 to 5: 5 complete and natural, 4 minor slips, 3 one meaningful omission or distortion, 2 several, 1 most meaning lost, 0 no attempt. Do not inflate. Whenever you write Tamil (the transcript or the model answer), write it in Tanglish (Tamil in English letters), never Tamil script. Return JSON {"heard":"what the candidate said, transcribed","score":0,"omissions":[],"distortions":[],"insertions":[],"language":"one line","fix":"one imperative line","model":"a complete natural ${to} interpretation${to === "Tamil" ? " in Tanglish" : ""}"}`;
+Mark as NAATI does: accuracy of meaning first. List every omission (any detail left out, including numbers, names, qualifiers), distortion (meaning changed), and insertion (content added). Then language quality (grammar, register, naturalness in ${to}) and, for audio, delivery (hesitation, self-correction). Score 0 to 5: 5 complete and natural, 4 minor slips, 3 one meaningful omission or distortion, 2 several, 1 most meaning lost, 0 no attempt. Do not inflate. The candidate may speak Tamil in a casual style; judge register against formal NAATI Tamil. Whenever you write Tamil (the transcript or the model answer), use Tamil script in the formal register. Return JSON {"heard":"what the candidate said, transcribed","score":0,"omissions":[],"distortions":[],"insertions":[],"language":"one line","fix":"one imperative line","model":"a complete natural ${to} interpretation${to === "Tamil" ? " in formal Tamil" : ""}"}`;
     try {
       const r = await ask(audio ? [{ text: prompt }, { inline_data: { mime_type: "audio/wav", data: audio.b64 } }] : [{ text: prompt }]);
+      r.heard = tanglish(r.heard); r.model = tanglish(r.model);
       Object.assign(s, { heard: r.heard, score: Math.max(0, Math.min(5, +r.score || 0)), issues: [...(r.omissions || []).map((x) => `Omitted: ${x}`), ...(r.distortions || []).map((x) => `Distorted: ${x}`), ...(r.insertions || []).map((x) => `Added: ${x}`)], fix: r.fix, typed: !audio });
       delete s.audio;
       $("srcBox").style.display = "";
